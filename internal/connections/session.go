@@ -62,6 +62,10 @@ type Session struct {
 	// Multi-terminal execution tracking
 	terminals   map[string]*TerminalInstance
 	terminalsMu sync.RWMutex
+
+	// Live log tailer sessions
+	logTails   map[string]*ssh.Session
+	logTailsMu sync.Mutex
 }
 
 // SessionSummary provides a view of an active session suitable for UI presentation.
@@ -95,6 +99,7 @@ func NewSession(id string, profile Profile, sshClient *ssh.Client, sftpClient *s
 		ConnectedAt: now,
 		LastActive:  now,
 		terminals:   make(map[string]*TerminalInstance),
+		logTails:    make(map[string]*ssh.Session),
 	}
 	s.terminals["default"] = &TerminalInstance{
 		Cwd: startDir,
@@ -653,6 +658,7 @@ func (s *Session) UpdateConnection(sshClient *ssh.Client, sftpClient *sftpclient
 // Close safely shuts down the SFTP and SSH clients cleanly.
 func (s *Session) Close() error {
 	s.CancelCommand()
+	s.stopAllLogTails()
 
 	s.mu.Lock()
 	if s.closed {
@@ -748,5 +754,143 @@ func (s *Session) Summary() SessionSummary {
 		Status:         status,
 		AutoReconnect:  s.Profile.AutoReconnect,
 		JumpHostName:   s.jumpHostName,
+	}
+}
+
+// BuildTailCommand constructs a shell-safe tail -F command for the given remote path and line count.
+func BuildTailCommand(remotePath string, lines int) (string, error) {
+	trimmed := strings.TrimSpace(remotePath)
+	if trimmed == "" {
+		return "", fmt.Errorf("remote file path cannot be empty")
+	}
+	if lines <= 0 {
+		lines = 100
+	}
+	if lines > 5000 {
+		lines = 5000
+	}
+	escaped := "'" + strings.ReplaceAll(trimmed, "'", "'\\''") + "'"
+	return fmt.Sprintf("tail -n %d -F %s", lines, escaped), nil
+}
+
+// StartLogTail streams live log output from a remote file via `tail -n <lines> -F` until stopped or closed.
+func (s *Session) StartLogTail(streamID string, remotePath string, lines int, onData func(string), onExit func(error)) error {
+	s.mu.RLock()
+	sshClient := s.SSH
+	closed := s.closed || s.dropped
+	s.mu.RUnlock()
+
+	if closed || sshClient == nil {
+		return fmt.Errorf("SSH session is not connected")
+	}
+	if streamID == "" {
+		streamID = "default"
+	}
+
+	cmd, err := BuildTailCommand(remotePath, lines)
+	if err != nil {
+		return err
+	}
+
+	// Ensure any previous stream with the same ID is stopped cleanly.
+	s.StopLogTail(streamID)
+
+	sshSess, err := sshClient.NewSession()
+	if err != nil {
+		return fmt.Errorf("failed to create SSH session for log tail: %w", err)
+	}
+
+	stdout, err := sshSess.StdoutPipe()
+	if err != nil {
+		sshSess.Close()
+		return fmt.Errorf("failed to attach stdout pipe: %w", err)
+	}
+	stderr, err := sshSess.StderrPipe()
+	if err != nil {
+		sshSess.Close()
+		return fmt.Errorf("failed to attach stderr pipe: %w", err)
+	}
+
+	if err := sshSess.Start(cmd); err != nil {
+		sshSess.Close()
+		return fmt.Errorf("failed to start log tail command: %w", err)
+	}
+
+	s.logTailsMu.Lock()
+	if s.logTails == nil {
+		s.logTails = make(map[string]*ssh.Session)
+	}
+	s.logTails[streamID] = sshSess
+	s.logTailsMu.Unlock()
+
+	var pipeWg sync.WaitGroup
+	readStream := func(r io.Reader) {
+		defer pipeWg.Done()
+		buf := make([]byte, 8192)
+		for {
+			n, readErr := r.Read(buf)
+			if n > 0 && onData != nil {
+				onData(string(buf[:n]))
+			}
+			if readErr != nil {
+				return
+			}
+		}
+	}
+
+	pipeWg.Add(2)
+	go readStream(stdout)
+	go readStream(stderr)
+
+	go func() {
+		pipeWg.Wait()
+		waitErr := sshSess.Wait()
+
+		s.logTailsMu.Lock()
+		if cur, ok := s.logTails[streamID]; ok && cur == sshSess {
+			delete(s.logTails, streamID)
+		}
+		s.logTailsMu.Unlock()
+
+		if onExit != nil {
+			onExit(waitErr)
+		}
+	}()
+
+	return nil
+}
+
+// StopLogTail stops an active remote log tail stream by ID.
+func (s *Session) StopLogTail(streamID string) {
+	if streamID == "" {
+		streamID = "default"
+	}
+	s.logTailsMu.Lock()
+	sess, ok := s.logTails[streamID]
+	if ok {
+		delete(s.logTails, streamID)
+	}
+	s.logTailsMu.Unlock()
+
+	if ok && sess != nil {
+		_ = sess.Signal(ssh.SIGTERM)
+		_ = sess.Close()
+	}
+}
+
+func (s *Session) stopAllLogTails() {
+	s.logTailsMu.Lock()
+	sessions := make([]*ssh.Session, 0, len(s.logTails))
+	for id, sess := range s.logTails {
+		if sess != nil {
+			sessions = append(sessions, sess)
+		}
+		delete(s.logTails, id)
+	}
+	s.logTailsMu.Unlock()
+
+	for _, sess := range sessions {
+		_ = sess.Signal(ssh.SIGTERM)
+		_ = sess.Close()
 	}
 }

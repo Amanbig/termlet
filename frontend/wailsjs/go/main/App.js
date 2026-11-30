@@ -270,6 +270,10 @@ export function StartDynamicPortForward(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartDynamicPortForward'](arg1, arg2, arg3);
 }
 
+export function StartLogTail(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['StartLogTail'](arg1, arg2, arg3, arg4);
+}
+
 export function StartPortForward(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['StartPortForward'](arg1, arg2, arg3, arg4, arg5);
 }
@@ -280,6 +284,10 @@ export function StartRemotePortForward(arg1, arg2, arg3, arg4, arg5) {
 
 export function StartTerminalSession(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['StartTerminalSession'](arg1, arg2, arg3, arg4);
+}
+
+export function StopLogTail(arg1, arg2) {
+  return window['go']['main']['App']['StopLogTail'](arg1, arg2);
 }
 
 export function StopPortForward(arg1) {

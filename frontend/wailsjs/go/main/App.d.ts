@@ -142,11 +142,15 @@ export function SetRemoteCwd(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function StartDynamicPortForward(arg1:string,arg2:number,arg3:string):Promise<tunnel.TunnelInfo>;
 
+export function StartLogTail(arg1:string,arg2:string,arg3:string,arg4:number):Promise<void>;
+
 export function StartPortForward(arg1:string,arg2:number,arg3:string,arg4:number,arg5:string):Promise<tunnel.TunnelInfo>;
 
 export function StartRemotePortForward(arg1:string,arg2:number,arg3:string,arg4:number,arg5:string):Promise<tunnel.TunnelInfo>;
 
 export function StartTerminalSession(arg1:string,arg2:string,arg3:number,arg4:number):Promise<void>;
+
+export function StopLogTail(arg1:string,arg2:string):Promise<void>;
 
 export function StopPortForward(arg1:string):Promise<void>;
 

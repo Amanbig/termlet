@@ -46,10 +46,13 @@ parts:
     stage-packages:
       - libwebkit2gtk-4.1-0
     override-build: |
-      # 1. Determine version from git tag
-      VERSION=$(git describe --tags --always 2>/dev/null | sed 's/^v//')
+      # 1. Determine version from exact git tag, or fall back to internal/version/version.go
+      VERSION=$(git describe --exact-match --tags 2>/dev/null | sed 's/^v//')
       if [ -z "$VERSION" ]; then
-        VERSION="0.10.4"
+        VERSION=$(grep -o 'Version = "[^"]*"' internal/version/version.go | cut -d'"' -f2)
+      fi
+      if [ -z "$VERSION" ]; then
+        VERSION="0.10.5"
       fi
       craftctl set version="$VERSION"
 

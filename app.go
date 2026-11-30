@@ -1336,3 +1336,47 @@ func (a *App) RunNetworkDiag(sessionID string, tool string, target string) (*mod
 
 	return out, nil
 }
+
+// StartLogTail starts streaming a remote file (`tail -n <lines> -F`) and emits Wails events.
+func (a *App) StartLogTail(sessionID string, streamID string, remotePath string, lines int) error {
+	sess, err := a.connMgr.GetSession(sessionID)
+	if err != nil || sess == nil {
+		return fmt.Errorf("session %s not found: %v", sessionID, err)
+	}
+	if streamID == "" {
+		streamID = "default"
+	}
+
+	dataEvent := fmt.Sprintf("logtail:data:%s:%s", sessionID, streamID)
+	exitEvent := fmt.Sprintf("logtail:exit:%s:%s", sessionID, streamID)
+
+	return sess.StartLogTail(
+		streamID,
+		remotePath,
+		lines,
+		func(chunk string) {
+			if a.ctx != nil {
+				wailsRuntime.EventsEmit(a.ctx, dataEvent, chunk)
+			}
+		},
+		func(exitErr error) {
+			if a.ctx != nil {
+				errMsg := ""
+				if exitErr != nil {
+					errMsg = exitErr.Error()
+				}
+				wailsRuntime.EventsEmit(a.ctx, exitEvent, errMsg)
+			}
+		},
+	)
+}
+
+// StopLogTail stops an active remote log tail stream.
+func (a *App) StopLogTail(sessionID string, streamID string) error {
+	sess, err := a.connMgr.GetSession(sessionID)
+	if err != nil || sess == nil {
+		return nil
+	}
+	sess.StopLogTail(streamID)
+	return nil
+}

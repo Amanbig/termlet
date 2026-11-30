@@ -1,20 +1,33 @@
-# Termlet v0.10.4 🚀
+# Termlet v0.10.5 🚀
 
-Termlet **v0.10.4** is a maintenance and stability release updating core dependencies from Dependabot, including **`marked`** (`18.2.1`) for robust markdown rendering and **`lucide-react`** (`1.78.0`) for extended iconography, alongside general performance and stability polish.
+Termlet **v0.10.5** introduces a real-time **Live Remote Log Tailer (`tail -f`)**, resolves **Snap Store version detection**, and updates core Go and frontend dependencies from Dependabot.
 
 ---
 
 ### ✨ What's New & Highlights
 
-#### 📦 Core Dependency Updates (Dependabot)
-- **`marked` (18.2.0 &rarr; 18.2.1)**:
-  - Upgraded markdown parser with security fixes and improved GFM tables and link parsing reliability in the in-app release notes viewer.
-- **`lucide-react` (1.75.0 &rarr; 1.78.0)**:
-  - Expanded icon library with performance improvements and the latest UI icons.
+#### 📜 Live Remote Log Tailer (`tail -F`)
+- **Real-Time Log Streaming**:
+  - Right-click any remote file in the Explorer and select **Tail Live Logs...**, or click the **Tail Live Remote Log** button in the Explorer toolbar to stream any custom path (e.g. `/var/log/syslog`, nginx/app logs).
+  - Powered by an isolated SSH `tail -n <lines> -F` stream with safe shell-argument quoting and automatic cleanup on close or disconnect.
+- **Interactive Filtering & Highlighting**:
+  - Instant text and **Regex (`.*`)** filtering with live **ERR / WARN / INFO** severity pills and counters.
+  - Colorized severity rows, line numbers, **Pause / Resume** (with incoming line buffering), **Auto-follow** toggle, **Copy**, and **Download `.log`** export.
 
-#### 🛡️ Stability & Polish
-- Validated clean production builds and comprehensive test suite across Go backend and Vite/TypeScript frontend.
-- Clean inter-process communication handling with the latest package ecosystem.
+#### 🛠️ Snapcraft Packaging Reliability
+- Updated `snap/snapcraft.yaml` to check `git describe --exact-match --tags` and fall back to `internal/version/version.go`, preventing untagged `main` builds from picking up an older version tag.
+
+#### 📦 Core Dependency Updates (Dependabot)
+- **Go Backend**:
+  - `github.com/pkg/sftp`: `1.13.12` &rarr; `1.13.13`
+- **Frontend & Tooling**:
+  - `vite`: `8.3.8` &rarr; `8.4.0`
+  - `shadcn`: `4.23.0` &rarr; `4.23.1`
+  - `@uiw/codemirror-themes`, `@uiw/react-codemirror`, and theme packages: `4.25.12` &rarr; `4.25.13`
+  - `lucide-react`: `1.78.0` &rarr; `1.84.0`
+  - `marked`: `18.2.1` &rarr; `18.3.0`
+  - `@types/node`: `26.6.6` &rarr; `26.6.11`
+  - `@types/react`: `19.3.0` &rarr; `19.3.3`
 
 ---
 

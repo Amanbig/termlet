@@ -143,3 +143,50 @@ func TestSessionWithJumpHost(t *testing.T) {
 		t.Fatalf("unexpected error closing session: %v", err)
 	}
 }
+
+func TestBuildTailCommand(t *testing.T) {
+	cmd, err := BuildTailCommand("/var/log/nginx/access.log", 200)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	expected := "tail -n 200 -F '/var/log/nginx/access.log'"
+	if cmd != expected {
+		t.Fatalf("expected %q, got %q", expected, cmd)
+	}
+
+	// Shell injection / quote escaping test
+	cmdEsc, err := BuildTailCommand("/tmp/my'file.log; rm -rf /", 0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	expectedEsc := "tail -n 100 -F '/tmp/my'\\''file.log; rm -rf /'"
+	if cmdEsc != expectedEsc {
+		t.Fatalf("expected %q, got %q", expectedEsc, cmdEsc)
+	}
+
+	// Upper bound clamp
+	cmdClamp, err := BuildTailCommand("/var/log/syslog", 99999)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cmdClamp != "tail -n 5000 -F '/var/log/syslog'" {
+		t.Fatalf("expected clamped lines 5000, got %q", cmdClamp)
+	}
+
+	// Empty path rejected
+	if _, err := BuildTailCommand("   ", 100); err == nil {
+		t.Fatalf("expected error for empty path")
+	}
+}
+
+func TestSessionLogTailNilSafety(t *testing.T) {
+	session := NewSession("sess-tail", Profile{ID: "p1", Host: "localhost", Port: 22}, nil, nil)
+	if err := session.StartLogTail("s1", "/var/log/syslog", 100, nil, nil); err == nil {
+		t.Fatalf("expected error starting log tail with nil SSH client")
+	}
+	session.StopLogTail("s1")
+	session.StopLogTail("")
+	if err := session.Close(); err != nil {
+		t.Fatalf("unexpected error closing session: %v", err)
+	}
+}

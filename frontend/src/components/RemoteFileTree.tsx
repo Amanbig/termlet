@@ -32,8 +32,10 @@ import {
   Copy,
   Power,
   FolderSync,
+  ScrollText,
 } from 'lucide-react';
 import { DirectoryCompareModal } from './DirectoryCompareModal';
+import { LogTailerModal } from './LogTailerModal';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import {
@@ -84,6 +86,7 @@ export const RemoteFileTree: React.FC<RemoteFileTreeProps> = ({
   const [chmodTarget, setChmodTarget] = useState<TreeItem | null>(null);
   const [menuOpenPath, setMenuOpenPath] = useState<string | null>(null);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
+  const [tailTargetPath, setTailTargetPath] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const openPathsRef = useRef<Set<string>>(new Set());
@@ -520,6 +523,17 @@ export const RemoteFileTree: React.FC<RemoteFileTreeProps> = ({
                   >
                     <Shield className="w-3.5 h-3.5 mr-2" /> Permissions (chmod)...
                   </DropdownMenuItem>
+                  {!item.is_dir && (
+                    <DropdownMenuItem
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setMenuOpenPath(null);
+                        setTailTargetPath(item.path);
+                      }}
+                    >
+                      <ScrollText className="w-3.5 h-3.5 mr-2 text-emerald-500" /> Tail Live Logs...
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem
                     onClick={(e) => {
                       e.stopPropagation();
@@ -690,6 +704,16 @@ export const RemoteFileTree: React.FC<RemoteFileTreeProps> = ({
           <Button
             variant="ghost"
             size="icon"
+            className="h-6 w-6 text-zinc-500 hover:text-emerald-600 dark:text-zinc-400 dark:hover:text-emerald-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 cursor-pointer"
+            title="Tail Live Remote Log..."
+            onClick={() => setTailTargetPath('/var/log/syslog')}
+          >
+            <ScrollText className="w-3.5 h-3.5" />
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="icon"
             className="h-6 w-6 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 cursor-pointer"
             title="Refresh"
             onClick={() => fetchDirectory(currentPath)}
@@ -798,6 +822,15 @@ export const RemoteFileTree: React.FC<RemoteFileTreeProps> = ({
           sessionId={sessionId}
           initialRemoteDir={currentPath}
           onSyncCompleted={() => fetchDirectory(currentPath, true)}
+        />
+      )}
+
+      {tailTargetPath !== null && sessionId && (
+        <LogTailerModal
+          isOpen={true}
+          onClose={() => setTailTargetPath(null)}
+          sessionId={sessionId}
+          initialPath={tailTargetPath}
         />
       )}
     </div>

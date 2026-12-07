@@ -15,7 +15,7 @@
     "@phosphor-icons/react": "^2.1.10",
     "@tailwindcss/vite": "^4.3.5",
     "@uiw/codemirror-theme-atomone": "^4.25.13",
-    "@uiw/codemirror-theme-dracula": "^4.25.12",
+    "@uiw/codemirror-theme-dracula": "^4.25.14",
     "@uiw/codemirror-theme-github": "^4.25.12",
     "@uiw/codemirror-theme-material": "^4.25.13",
     "@uiw/codemirror-theme-monokai": "^4.25.13",

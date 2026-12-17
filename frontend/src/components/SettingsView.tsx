@@ -27,6 +27,7 @@ import {
   Copy,
   KeyRound,
   Heart,
+  Plug,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -38,9 +39,12 @@ import {
   GetKnownHosts,
   RemoveKnownHostByLine,
   ClearKnownHosts,
+  GetAIConfig,
+  SaveAIConfig,
+  GetMCPStatus,
 } from '../../wailsjs/go/main/App';
-import { BrowserOpenURL } from '../../wailsjs/runtime/runtime';
-import { updater, models } from '../../wailsjs/go/models';
+import { BrowserOpenURL, ClipboardSetText } from '../../wailsjs/runtime/runtime';
+import { updater, models, ai, mcp } from '../../wailsjs/go/models';
 import { useConfirm } from '../context/ConfirmContext';
 import logoImg from '../assets/images/logo.png';
 
@@ -88,7 +92,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const confirm = useConfirm();
   const [searchQuery, setSearchQuery] = useState('');
-  const [appVersion, setAppVersion] = useState('0.10.5');
+  const [appVersion, setAppVersion] = useState('0.11.0');
   const [localCheckingUpdates, setLocalCheckingUpdates] = useState(false);
   const [localUpdateInfo, setLocalUpdateInfo] = useState<updater.UpdateInfo | null>(null);
   const [hasCheckedUpdates, setHasCheckedUpdates] = useState(false);
@@ -166,6 +170,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // Known Hosts Count for SSH Configuration card
   const [knownHostsCount, setKnownHostsCount] = useState<number>(0);
+
+  // MCP Server & AI Agent Integration State
+  const [aiCfg, setAiCfg] = useState<ai.Config | null>(null);
+  const [mcpStatus, setMcpStatus] = useState<mcp.Status | null>(null);
+  const [isSavingMcp, setIsSavingMcp] = useState(false);
+
+  const refreshMcp = () => {
+    GetAIConfig().then(setAiCfg).catch(() => {});
+    GetMCPStatus().then(setMcpStatus).catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshMcp();
+  }, []);
 
   useEffect(() => {
     GetKnownHosts()
@@ -265,8 +283,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const showAppearance = matchesSearch('theme appearance dark light mode syntax editor ui');
   const showEditor = matchesSearch('editor font size tab indentation wrap line numbers');
   const showSsh = matchesSearch('ssh port delete confirm reset general preferences known hosts security fingerprint');
+  const showMCP = matchesSearch('mcp server claude code codex cursor agent ai port token stdio http');
   const showAbout = matchesSearch('about version update release license repository termlet info');
-  const hasMatches = showAppearance || showEditor || showSsh || showAbout;
+  const hasMatches = showAppearance || showEditor || showSsh || showMCP || showAbout;
 
   return (
     <div className="flex-1 flex flex-col h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden select-none">
@@ -686,6 +705,280 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="h-8 text-xs text-rose-600 dark:text-rose-400 border-rose-300 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" /> Reset All
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* --- 3.5 AI ASSISTANT & MCP SERVER SECTION --- */}
+          {showMCP && aiCfg && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between pb-2 border-b border-zinc-200 dark:border-zinc-800">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-blue-500" />
+                  <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                    AI Assistant Provider &amp; Keys
+                  </h2>
+                </div>
+              </div>
+
+              <div className="p-5 rounded-lg bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800/80 shadow-xs space-y-4">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  Configure your default AI provider, model, API keys, and custom base URLs (e.g. Ollama, OpenRouter, or vLLM) for the AI Agent sidepanel. Credentials are stored locally with <code>0600</code> permissions.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">Active Provider</Label>
+                    <select
+                      value={aiCfg.provider}
+                      onChange={(e) => {
+                        const provider = e.target.value;
+                        const defaultModels: Record<string, string> = {
+                          openai: 'gpt-4.1',
+                          anthropic: 'claude-sonnet-4-20250514',
+                          gemini: 'gemini-2.5-flash',
+                          ollama: 'llama3.2',
+                          custom: 'gpt-4.1',
+                        };
+                        const defaultUrls: Record<string, string> = {
+                          ollama: 'http://127.0.0.1:11434/v1',
+                        };
+                        setAiCfg(
+                          ai.Config.createFrom({
+                            ...aiCfg,
+                            provider,
+                            model: defaultModels[provider] || aiCfg.model,
+                            base_url: defaultUrls[provider] || (provider === 'custom' ? aiCfg.base_url : ''),
+                          })
+                        );
+                      }}
+                      className="w-full h-8 mt-1 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 px-2.5 text-xs outline-none"
+                    >
+                      <option value="openai">OpenAI</option>
+                      <option value="anthropic">Anthropic Claude</option>
+                      <option value="gemini">Google Gemini</option>
+                      <option value="ollama">Ollama (Local)</option>
+                      <option value="custom">Custom (OpenAI-compatible)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">Default Model</Label>
+                    <Input
+                      type="text"
+                      value={aiCfg.model || ''}
+                      onChange={(e) => setAiCfg(ai.Config.createFrom({ ...aiCfg, model: e.target.value }))}
+                      placeholder="e.g. gpt-4.1, gemini-2.5-flash"
+                      className="h-8 mt-1 text-xs font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">Base URL (Ollama / Custom)</Label>
+                    <Input
+                      type="text"
+                      value={aiCfg.base_url || ''}
+                      onChange={(e) => setAiCfg(ai.Config.createFrom({ ...aiCfg, base_url: e.target.value }))}
+                      placeholder={
+                        aiCfg.provider === 'ollama'
+                          ? 'http://127.0.0.1:11434/v1'
+                          : 'https://api.openai.com/v1'
+                      }
+                      className="h-8 mt-1 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  {(
+                    [
+                      { id: 'openai', label: 'OpenAI API Key', placeholder: 'sk-...' },
+                      { id: 'anthropic', label: 'Anthropic API Key', placeholder: 'sk-ant-...' },
+                      { id: 'gemini', label: 'Google Gemini API Key', placeholder: 'AIza...' },
+                      { id: 'custom', label: 'Custom Endpoint API Key', placeholder: 'Bearer token / key' },
+                    ] as const
+                  ).map((k) => (
+                    <div key={k.id}>
+                      <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">{k.label}</Label>
+                      <Input
+                        type="password"
+                        value={aiCfg.api_keys?.[k.id] || ''}
+                        onChange={(e) => {
+                          const nextKeys = { ...(aiCfg.api_keys || {}), [k.id]: e.target.value };
+                          setAiCfg(ai.Config.createFrom({ ...aiCfg, api_keys: nextKeys }));
+                        }}
+                        placeholder={k.placeholder}
+                        className="h-8 mt-1 text-xs font-mono"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex justify-end pt-1">
+                  <Button
+                    size="sm"
+                    disabled={isSavingMcp}
+                    onClick={async () => {
+                      setIsSavingMcp(true);
+                      try {
+                        await SaveAIConfig(aiCfg);
+                        window.dispatchEvent(new CustomEvent('termlet:ai-config-updated'));
+                        toast.success('AI provider settings saved');
+                      } catch (err) {
+                        toast.error(`Failed: ${err}`);
+                      } finally {
+                        setIsSavingMcp(false);
+                      }
+                    }}
+                    className="h-8 px-3 bg-blue-600 hover:bg-blue-500 text-white text-xs cursor-pointer"
+                  >
+                    Save AI Settings
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pb-2 pt-2 border-b border-zinc-200 dark:border-zinc-800">
+                <div className="flex items-center gap-2">
+                  <Plug className="w-4 h-4 text-emerald-500" />
+                  <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                    MCP Server &amp; AI Agents
+                  </h2>
+                </div>
+                {mcpStatus?.running ? (
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[11px] font-mono">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Listening on {mcpStatus.url}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-500 text-[11px] font-mono">
+                    Stopped
+                  </span>
+                )}
+              </div>
+
+              <div className="p-5 rounded-lg bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800/80 shadow-xs space-y-4">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  Expose active SSH sessions, command execution, SFTP read/write, diagnostics, and log tailing over the Model Context Protocol (MCP) for <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>Cursor</strong>, and other AI coding agents.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+                  <div className="flex items-center justify-between p-2.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60">
+                    <span className="text-xs font-medium">Enable Local MCP</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const next = ai.Config.createFrom({ ...aiCfg, mcp_enabled: !aiCfg.mcp_enabled });
+                        setIsSavingMcp(true);
+                        try {
+                          await SaveAIConfig(next);
+                          refreshMcp();
+                          toast.success(next.mcp_enabled ? 'MCP server enabled' : 'MCP server stopped');
+                        } catch (err) {
+                          toast.error(`Failed: ${err}`);
+                        } finally {
+                          setIsSavingMcp(false);
+                        }
+                      }}
+                      disabled={isSavingMcp}
+                      className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer transition-colors ${
+                        aiCfg.mcp_enabled
+                          ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                          : 'bg-zinc-300 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200'
+                      }`}
+                    >
+                      {aiCfg.mcp_enabled ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+
+                  <div>
+                    <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">Loopback Port</Label>
+                    <Input
+                      type="number"
+                      value={aiCfg.mcp_port || 4747}
+                      onChange={(e) =>
+                        setAiCfg(ai.Config.createFrom({ ...aiCfg, mcp_port: Number(e.target.value) || 4747 }))
+                      }
+                      className="h-8 mt-1 text-xs font-mono"
+                    />
+                  </div>
+
+                  <div className="flex gap-2">
+                    <div className="flex-1">
+                      <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">Bearer Token (optional)</Label>
+                      <Input
+                        type="password"
+                        value={aiCfg.mcp_token || ''}
+                        onChange={(e) =>
+                          setAiCfg(ai.Config.createFrom({ ...aiCfg, mcp_token: e.target.value }))
+                        }
+                        placeholder="None (localhost only)"
+                        className="h-8 mt-1 text-xs font-mono"
+                      />
+                    </div>
+                    <Button
+                      size="sm"
+                      disabled={isSavingMcp}
+                      onClick={async () => {
+                        setIsSavingMcp(true);
+                        try {
+                          await SaveAIConfig(aiCfg);
+                          refreshMcp();
+                          toast.success('MCP settings saved');
+                        } catch (err) {
+                          toast.error(`Failed: ${err}`);
+                        } finally {
+                          setIsSavingMcp(false);
+                        }
+                      }}
+                      className="h-8 self-end bg-blue-600 hover:bg-blue-500 text-white text-xs cursor-pointer"
+                    >
+                      Apply
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Quick Copy Snippets for Claude Code & Codex */}
+                <div className="border-t border-zinc-100 dark:border-zinc-800/60 pt-3 flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const cmd = `claude mcp add --transport http termlet http://127.0.0.1:${aiCfg.mcp_port || 4747}/mcp`;
+                      ClipboardSetText(cmd).catch(() => navigator.clipboard?.writeText(cmd));
+                      toast.success('Copied Claude Code HTTP command');
+                    }}
+                    className="h-7 text-[11px] font-mono cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3 mr-1.5" /> Copy Claude Code (HTTP)
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const cmd = `claude mcp add termlet -- termlet mcp`;
+                      ClipboardSetText(cmd).catch(() => navigator.clipboard?.writeText(cmd));
+                      toast.success('Copied Claude Code stdio command');
+                    }}
+                    className="h-7 text-[11px] font-mono cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3 mr-1.5" /> Copy Claude Code (stdio)
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const toml = `[mcp_servers.termlet]\ncommand = "termlet"\nargs = ["mcp"]`;
+                      ClipboardSetText(toml).catch(() => navigator.clipboard?.writeText(toml));
+                      toast.success('Copied Codex config.toml snippet');
+                    }}
+                    className="h-7 text-[11px] font-mono cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3 mr-1.5" /> Copy Codex config.toml
                   </Button>
                 </div>
               </div>

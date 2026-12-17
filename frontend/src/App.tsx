@@ -40,6 +40,7 @@ import { ImportSSHConfigModal } from './components/ImportSSHConfigModal';
 import { ReconnectBanner, DroppedSessionInfo } from './components/ReconnectBanner';
 import { TransferDrawer } from './components/TransferDrawer';
 import { RemoteTerminalDrawer } from './components/RemoteTerminalDrawer';
+import { AISidepanel } from './components/AISidepanel';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useRemoteFiles } from './hooks/useRemoteFiles';
 import { useSettings } from './hooks/useSettings';
@@ -96,7 +97,7 @@ export function App() {
   const [updateInfo, setUpdateInfo] = useState<updater.UpdateInfo | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [showUpdateToast, setShowUpdateToast] = useState(false);
-  const [appVersion, setAppVersion] = useState('0.10.5');
+  const [appVersion, setAppVersion] = useState('0.11.0');
   const [activePortsCount, setActivePortsCount] = useState<number>(0);
   const [droppedSession, setDroppedSession] = useState<DroppedSessionInfo | null>(null);
   const [transferDrawerOpen, setTransferDrawerOpen] = useState(false);
@@ -105,6 +106,7 @@ export function App() {
   const [fileTreeRefreshTrigger, setFileTreeRefreshTrigger] = useState(0);
   const [snippets, setSnippets] = useState<models.Snippet[]>([]);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [activeTerminalTabId, setActiveTerminalTabId] = useState<string>('term-1');
 
   const handleTerminalCommandExecuted = useCallback(() => {
@@ -207,6 +209,11 @@ export function App() {
         } else {
           toast.info('Connect to a remote server to quick open files');
         }
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        setAiPanelOpen((prev) => !prev);
       }
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !e.shiftKey) {
@@ -736,6 +743,8 @@ export function App() {
         onQuickOpen={() => setQuickOpenOpen(true)}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         onNewWindow={() => handleOpenNewWindow('')}
+        isAIPanelOpen={aiPanelOpen}
+        onToggleAIPanel={() => setAiPanelOpen((prev) => !prev)}
       />
 
       {/* Reconnect Banner if active session is dropped */}
@@ -951,6 +960,31 @@ export function App() {
             onActiveTabChange={(tabId) => setActiveTerminalTabId(tabId)}
           />
         </div>
+
+        {/* 4. Right-Hand VS Code Style AI Sidepanel */}
+        <AISidepanel
+          isOpen={aiPanelOpen}
+          onClose={() => setAiPanelOpen(false)}
+          currentSession={currentSession}
+          activeFile={activeFile}
+          onRunCommandInTerminal={(cmd) => {
+            if (!currentSession) {
+              toast.info('Connect to a remote server to run commands');
+              return;
+            }
+            if (!terminalDrawerOpen) {
+              setTerminalDrawerOpen(true);
+            }
+            const cleanCmd = cmd.trim();
+            if (!cleanCmd) return;
+            setTimeout(() => {
+              SendTerminalInput(currentSession.id, activeTerminalTabId || 'term-1', cleanCmd + '\n').catch((err) => {
+                toast.error(`Failed to send command: ${err}`);
+              });
+            }, terminalDrawerOpen ? 20 : 250);
+          }}
+          onOpenMCPSettings={handleOpenSettingsTab}
+        />
       </div>
 
       {/* 4. Global VS Code Style Bottom Status Bar */}

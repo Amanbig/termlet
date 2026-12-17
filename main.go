@@ -5,6 +5,7 @@ import (
 	"os"
 	"runtime/debug"
 	"strings"
+	"termlet/internal/mcp"
 	"time"
 
 	"github.com/wailsapp/wails/v2"
@@ -34,6 +35,14 @@ var assets embed.FS
 var appIcon []byte
 
 func main() {
+	// Subcommand: `termlet mcp` runs a headless MCP stdio server for Claude Code / Codex / Cursor
+	if len(os.Args) > 1 && os.Args[1] == "mcp" {
+		if err := mcp.RunCLIEntry(); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
+
 	// Parse CLI flags for initial profile connection
 	var initialProfileID string
 	for i := 1; i < len(os.Args); i++ {

@@ -1,3 +1,147 @@
+export namespace ai {
+	
+	export class ChatMessage {
+	    role: string;
+	    content: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ChatMessage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.role = source["role"];
+	        this.content = source["content"];
+	    }
+	}
+	export class AgentRequest {
+	    provider: string;
+	    model: string;
+	    api_key?: string;
+	    base_url?: string;
+	    system?: string;
+	    messages: ChatMessage[];
+	    enable_tools: boolean;
+	    require_tool_approval: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.provider = source["provider"];
+	        this.model = source["model"];
+	        this.api_key = source["api_key"];
+	        this.base_url = source["base_url"];
+	        this.system = source["system"];
+	        this.messages = this.convertValues(source["messages"], ChatMessage);
+	        this.enable_tools = source["enable_tools"];
+	        this.require_tool_approval = source["require_tool_approval"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class ChatRequest {
+	    provider: string;
+	    model: string;
+	    api_key?: string;
+	    base_url?: string;
+	    system?: string;
+	    messages: ChatMessage[];
+	    temperature?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ChatRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.provider = source["provider"];
+	        this.model = source["model"];
+	        this.api_key = source["api_key"];
+	        this.base_url = source["base_url"];
+	        this.system = source["system"];
+	        this.messages = this.convertValues(source["messages"], ChatMessage);
+	        this.temperature = source["temperature"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ChatResponse {
+	    content: string;
+	    model: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ChatResponse(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.content = source["content"];
+	        this.model = source["model"];
+	    }
+	}
+	export class Config {
+	    provider: string;
+	    model: string;
+	    base_url?: string;
+	    api_keys?: Record<string, string>;
+	    mcp_enabled: boolean;
+	    mcp_port: number;
+	    mcp_token?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Config(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.provider = source["provider"];
+	        this.model = source["model"];
+	        this.base_url = source["base_url"];
+	        this.api_keys = source["api_keys"];
+	        this.mcp_enabled = source["mcp_enabled"];
+	        this.mcp_port = source["mcp_port"];
+	        this.mcp_token = source["mcp_token"];
+	    }
+	}
+
+}
+
 export namespace connections {
 	
 	export class SessionSummary {
@@ -74,6 +218,31 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+
+}
+
+export namespace mcp {
+	
+	export class Status {
+	    running: boolean;
+	    port: number;
+	    url: string;
+	    auth_token?: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.running = source["running"];
+	        this.port = source["port"];
+	        this.url = source["url"];
+	        this.auth_token = source["auth_token"];
+	        this.error = source["error"];
+	    }
 	}
 
 }

@@ -624,7 +624,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
         width: `${width}px`,
         transition: isResizing ? 'none' : 'width 120ms ease-out',
       }}
-      className="relative h-full bg-[#16161a] text-zinc-200 border-l border-zinc-800/90 flex flex-col shrink-0 select-text z-20"
+      className="relative h-full bg-zinc-50 dark:bg-[#16161a] text-zinc-900 dark:text-zinc-200 border-l border-zinc-200 dark:border-zinc-800/90 flex flex-col shrink-0 select-text z-20"
     >
       {/* Left Drag-to-Resize Handle */}
       <div
@@ -640,17 +640,17 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
       </div>
 
       {/* Kiro-Style Header Bar */}
-      <div className="h-9 px-3 border-b border-zinc-800/80 bg-[#18181d] flex items-center justify-between shrink-0 select-none">
+      <div className="h-9 px-3 border-b border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#18181d] flex items-center justify-between shrink-0 select-none">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-          <span className="text-xs font-medium text-zinc-100 truncate">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0" />
+          <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
             {currentSession ? `${currentSession.profile_name}` : 'Termlet AI'}
           </span>
           {mcpStatus?.running && (
             <button
               onClick={onOpenMCPSettings}
               title={`MCP Server active at ${mcpStatus.url}`}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] font-mono cursor-pointer hover:bg-emerald-500/20"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[9px] font-mono cursor-pointer hover:bg-emerald-500/20"
             >
               <Plug className="w-2.5 h-2.5" />
               <span>:{mcpStatus.port}</span>
@@ -662,15 +662,17 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
           <div className="relative">
             <button
               onClick={() => setShowHistory((v) => !v)}
-              className={`p-1 rounded hover:bg-zinc-800 cursor-pointer ${
-                showHistory ? 'text-blue-400 bg-zinc-800' : 'text-zinc-400 hover:text-zinc-100'
+              className={`p-1 rounded hover:bg-zinc-200/70 dark:hover:bg-zinc-800 cursor-pointer ${
+                showHistory
+                  ? 'text-blue-600 dark:text-blue-400 bg-zinc-200/70 dark:bg-zinc-800'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
               }`}
               title="Chat History"
             >
               <History className="w-3.5 h-3.5" />
             </button>
             {showHistory && (
-              <div className="absolute right-0 top-full mt-1 w-64 max-h-72 overflow-y-auto bg-[#1c1c22] border border-zinc-700/80 rounded-lg shadow-2xl p-1.5 z-50 space-y-0.5">
+              <div className="absolute right-0 top-full mt-1 w-64 max-h-72 overflow-y-auto bg-white dark:bg-[#1c1c22] border border-zinc-200 dark:border-zinc-700/80 rounded-lg shadow-2xl p-1.5 z-50 space-y-0.5">
                 <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                   Recent Chats ({threads.length})
                 </div>
@@ -690,8 +692,8 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                       }}
                       className={`group flex items-center justify-between gap-2 px-2 py-1.5 rounded text-xs cursor-pointer ${
                         th.id === activeThreadId
-                          ? 'bg-zinc-800 text-zinc-100 font-medium'
-                          : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'
+                          ? 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-medium'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200'
                       }`}
                     >
                       <span className="truncate flex-1">{th.title}</span>
@@ -706,7 +708,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                             return next;
                           });
                         }}
-                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-zinc-700 text-zinc-400 hover:text-rose-400 cursor-pointer"
+                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 hover:text-rose-500 dark:hover:text-rose-400 cursor-pointer"
                         title="Delete thread"
                       >
                         <Trash2 className="w-3 h-3" />
@@ -723,7 +725,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
               setActiveThreadId(`thread-${Date.now()}`);
               setMessages([]);
             }}
-            className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 cursor-pointer"
+            className="p-1 rounded hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
             title="New Chat"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -736,14 +738,14 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                 setShowConfigDrawer((v) => !v);
               }
             }}
-            className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 cursor-pointer"
+            className="p-1 rounded hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
             title="Open AI Provider, Keys & MCP Settings"
           >
             <Settings2 className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={onClose}
-            className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 cursor-pointer"
+            className="p-1 rounded hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
             title="Close AI Sidepanel"
           >
             <X className="w-3.5 h-3.5" />
@@ -834,12 +836,12 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3 space-y-4 text-[12.5px]">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col justify-center items-center text-center px-3 space-y-4">
-            <div className="w-10 h-10 rounded-full bg-zinc-800/80 border border-zinc-700/80 flex items-center justify-center text-zinc-100">
+            <div className="w-10 h-10 rounded-full bg-zinc-200/80 dark:bg-zinc-800/80 border border-zinc-300 dark:border-zinc-700/80 flex items-center justify-center text-zinc-800 dark:text-zinc-100">
               <Bot className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-zinc-100">Termlet AI Agent</h3>
-              <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Termlet AI Agent</h3>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
                 {currentSession
                   ? `Connected to ${currentSession.host}. Agent mode can inspect files, tail logs, and run diagnostics autonomously.`
                   : 'Connect to an SSH server to unlock autonomous server tools, or ask any question.'}
@@ -854,7 +856,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                 <button
                   key={prompt}
                   onClick={() => handleSend(prompt)}
-                  className="w-full text-left px-3 py-2 rounded-lg border border-zinc-800 bg-[#1c1c22] hover:border-zinc-600 text-[11.5px] text-zinc-300 transition-colors cursor-pointer"
+                  className="w-full text-left px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#1c1c22] hover:border-zinc-400 dark:hover:border-zinc-600 text-[11.5px] text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
                 >
                   {prompt}
                 </button>
@@ -866,7 +868,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
             if (msg.role === 'user') {
               return (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[92%] bg-[#24242b] border border-zinc-700/60 text-zinc-100 rounded-lg px-3 py-2 leading-relaxed whitespace-pre-wrap break-words">
+                  <div className="max-w-[92%] bg-blue-50 dark:bg-[#24242b] border border-blue-200/80 dark:border-zinc-700/60 text-zinc-900 dark:text-zinc-100 rounded-lg px-3 py-2 leading-relaxed whitespace-pre-wrap break-words">
                     {msg.content}
                   </div>
                 </div>
@@ -877,7 +879,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
               return (
                 <div
                   key={msg.id}
-                  className="rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 p-2.5 text-xs flex items-start gap-2"
+                  className="rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 p-2.5 text-xs flex items-start gap-2"
                 >
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span className="break-words">{msg.content}</span>
@@ -895,10 +897,10 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
               <div key={msg.id} className="space-y-2">
                 {/* Kiro Avatar + Agent Name */}
                 <div className="flex items-center gap-2 select-none">
-                  <div className="w-5 h-5 rounded-full bg-zinc-100 text-zinc-900 flex items-center justify-center shrink-0">
+                  <div className="w-5 h-5 rounded-full bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center shrink-0">
                     <Sparkles className="w-3 h-3" />
                   </div>
-                  <span className="text-xs font-semibold text-zinc-100">Termlet AI</span>
+                  <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Termlet AI</span>
                 </div>
 
                 {/* Collapsible Thought Step */}
@@ -908,7 +910,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                       onClick={() =>
                         setExpandedThoughts((prev) => ({ ...prev, [msg.id]: !prev[msg.id] }))
                       }
-                      className="flex items-center gap-1.5 text-[11.5px] text-zinc-400 hover:text-zinc-200 cursor-pointer py-0.5 select-none"
+                      className="flex items-center gap-1.5 text-[11.5px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer py-0.5 select-none"
                     >
                       {isThoughtOpen ? (
                         <ChevronDown className="w-3.5 h-3.5" />
@@ -918,7 +920,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                       <span>{msg.isStreaming && !msg.content ? 'Thinking...' : 'Thought complete'}</span>
                     </button>
                     {isThoughtOpen && (
-                      <div className="mt-1 ml-2 pl-2.5 border-l border-zinc-700/70 text-[11px] text-zinc-400 whitespace-pre-wrap leading-relaxed">
+                      <div className="mt-1 ml-2 pl-2.5 border-l border-zinc-300 dark:border-zinc-700/70 text-[11px] text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap leading-relaxed">
                         {msg.thought}
                       </div>
                     )}
@@ -932,7 +934,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                       onClick={() =>
                         setExpandedTools((prev) => ({ ...prev, [msg.id]: !prev[msg.id] }))
                       }
-                      className="flex items-center gap-1.5 text-[11.5px] text-zinc-400 hover:text-zinc-200 cursor-pointer py-0.5 select-none"
+                      className="flex items-center gap-1.5 text-[11.5px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer py-0.5 select-none"
                     >
                       {isToolsOpen ? (
                         <ChevronDown className="w-3.5 h-3.5" />
@@ -948,28 +950,28 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                         {doneTools.map((tc) => (
                           <div
                             key={tc.id}
-                            className="rounded-lg border border-zinc-800 bg-[#1b1b20] p-2 text-[11px] font-mono space-y-1.5"
+                            className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#1b1b20] p-2 text-[11px] font-mono space-y-1.5"
                           >
-                            <div className="flex items-center justify-between text-zinc-300">
+                            <div className="flex items-center justify-between text-zinc-700 dark:text-zinc-300">
                               <span className="flex items-center gap-1.5 font-semibold">
-                                <Wrench className="w-3 h-3 text-emerald-400" />
+                                <Wrench className="w-3 h-3 text-emerald-500 dark:text-emerald-400" />
                                 <span>{tc.name}</span>
                               </span>
                               <span
                                 className={`text-[10px] px-1.5 py-0.2 rounded ${
                                   tc.isError
-                                    ? 'bg-rose-500/15 text-rose-400'
-                                    : 'bg-emerald-500/15 text-emerald-400'
+                                    ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                                    : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                                 }`}
                               >
                                 {tc.isError ? 'error' : 'ok'}
                               </span>
                             </div>
-                            <div className="text-zinc-400 truncate">
+                            <div className="text-zinc-500 dark:text-zinc-400 truncate">
                               {formatToolSummary(tc.name, tc.args)}
                             </div>
                             {tc.output && (
-                              <pre className="max-h-36 overflow-y-auto bg-zinc-950/90 border border-zinc-800/80 rounded p-2 text-[10.5px] text-zinc-300 whitespace-pre-wrap break-all">
+                              <pre className="max-h-36 overflow-y-auto bg-zinc-100 dark:bg-zinc-950/90 border border-zinc-200 dark:border-zinc-800/80 rounded p-2 text-[10.5px] text-zinc-800 dark:text-zinc-300 whitespace-pre-wrap break-all">
                                 {tc.output.slice(0, 2500)}
                               </pre>
                             )}
@@ -986,15 +988,15 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                     {pendingApprovalTools.map((tc) => (
                       <div
                         key={tc.id}
-                        className="rounded-lg border border-amber-500/40 bg-amber-500/[0.07] p-2.5 space-y-2"
+                        className="rounded-lg border border-amber-500/40 bg-amber-500/[0.08] p-2.5 space-y-2"
                       >
                         <div className="flex items-center justify-between text-[11px] font-mono">
-                          <span className="flex items-center gap-1.5 font-semibold text-amber-300">
+                          <span className="flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-300">
                             <ShieldCheck className="w-3.5 h-3.5" />
                             <span>Approve {tc.name}?</span>
                           </span>
                         </div>
-                        <div className="bg-zinc-950/90 border border-zinc-800 rounded px-2.5 py-1.5 font-mono text-[11px] text-zinc-200 break-all">
+                        <div className="bg-white dark:bg-zinc-950/90 border border-zinc-200 dark:border-zinc-800 rounded px-2.5 py-1.5 font-mono text-[11px] text-zinc-800 dark:text-zinc-200 break-all">
                           {formatToolSummary(tc.name, tc.args)}
                         </div>
                         <div className="flex items-center justify-end gap-1.5">
@@ -1047,8 +1049,8 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                 {/* Running Tool Live Card (Kiro style) */}
                 {runningTools.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-[11.5px] text-zinc-300 py-0.5 select-none">
-                      <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+                    <div className="flex items-center gap-1.5 text-[11.5px] text-zinc-700 dark:text-zinc-300 py-0.5 select-none">
+                      <ChevronDown className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
                       <span>
                         Running {runningTools.length} {runningTools.length === 1 ? 'tool' : 'tools'}
                       </span>
@@ -1056,13 +1058,13 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                     {runningTools.map((tc) => (
                       <div
                         key={tc.id}
-                        className="rounded-lg border border-zinc-800 bg-[#1b1b20] p-2.5 space-y-2"
+                        className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#1b1b20] p-2.5 space-y-2"
                       >
-                        <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-300">
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-400 shrink-0" />
-                          <span className="font-semibold text-zinc-200">{tc.name}</span>
+                        <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-700 dark:text-zinc-300">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-500 dark:text-purple-400 shrink-0" />
+                          <span className="font-semibold text-zinc-900 dark:text-zinc-200">{tc.name}</span>
                         </div>
-                        <div className="bg-zinc-950/80 border border-zinc-800/80 rounded px-2.5 py-1.5 font-mono text-[11px] text-zinc-300 break-all">
+                        <div className="bg-zinc-100 dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800/80 rounded px-2.5 py-1.5 font-mono text-[11px] text-zinc-800 dark:text-zinc-300 break-all">
                           {formatToolSummary(tc.name, tc.args)}
                         </div>
                       </div>
@@ -1072,12 +1074,12 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
 
                 {/* Streamed Assistant Response Content */}
                 {msg.content && (
-                  <div className="text-zinc-200 leading-relaxed break-words space-y-2">
+                  <div className="text-zinc-800 dark:text-zinc-200 leading-relaxed break-words space-y-2">
                     {parseMessageSegments(msg.content).map((seg, idx) =>
                       seg.type === 'text' ? (
                         <div
                           key={idx}
-                          className="space-y-1.5 [&_strong]:text-zinc-100 [&_strong]:font-semibold [&_em]:italic [&_code]:bg-zinc-800/80 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:font-mono [&_code]:text-[11px] [&_code]:text-emerald-300 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_p]:my-1 [&_h1]:text-sm [&_h1]:font-bold [&_h1]:text-zinc-100 [&_h2]:text-[13px] [&_h2]:font-bold [&_h2]:text-zinc-100 [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:text-zinc-100 [&_a]:text-blue-400 [&_a]:underline [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-zinc-700 [&_th]:px-2 [&_th]:py-1 [&_th]:bg-zinc-800/60 [&_th]:text-left [&_td]:border [&_td]:border-zinc-800 [&_td]:px-2 [&_td]:py-1"
+                          className="space-y-1.5 [&_strong]:text-zinc-950 dark:[&_strong]:text-zinc-100 [&_strong]:font-semibold [&_em]:italic [&_code]:bg-zinc-200/80 dark:[&_code]:bg-zinc-800/80 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:font-mono [&_code]:text-[11px] [&_code]:text-emerald-700 dark:[&_code]:text-emerald-300 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_p]:my-1 [&_h1]:text-sm [&_h1]:font-bold [&_h1]:text-zinc-950 dark:[&_h1]:text-zinc-100 [&_h2]:text-[13px] [&_h2]:font-bold [&_h2]:text-zinc-950 dark:[&_h2]:text-zinc-100 [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:text-zinc-950 dark:[&_h3]:text-zinc-100 [&_a]:text-blue-600 dark:[&_a]:text-blue-400 [&_a]:underline [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-zinc-300 dark:[&_th]:border-zinc-700 [&_th]:px-2 [&_th]:py-1 [&_th]:bg-zinc-100 dark:[&_th]:bg-zinc-800/60 [&_th]:text-left [&_td]:border [&_td]:border-zinc-200 dark:[&_td]:border-zinc-800 [&_td]:px-2 [&_td]:py-1"
                           dangerouslySetInnerHTML={{ __html: renderSafeMarkdown(seg.text) }}
                         />
                       ) : (
@@ -1147,14 +1149,14 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
 
       {/* Kiro-Style Working / Cancel Status Bar */}
       {isStreaming && (
-        <div className="mx-3 mb-2 px-3 py-1.5 rounded-lg bg-[#1d1d24] border border-zinc-800 flex items-center justify-between text-xs shrink-0">
-          <div className="flex items-center gap-2 text-zinc-300">
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-400" />
+        <div className="mx-3 mb-2 px-3 py-1.5 rounded-lg bg-white dark:bg-[#1d1d24] border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs shrink-0">
+          <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-500 dark:text-zinc-400" />
             <span>Working</span>
           </div>
           <button
             onClick={handleCancelStream}
-            className="px-2 py-0.5 rounded border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-[11px] font-medium cursor-pointer transition-colors"
+            className="px-2 py-0.5 rounded border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-[11px] font-medium cursor-pointer transition-colors"
           >
             Cancel
           </button>
@@ -1163,7 +1165,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
 
       {/* Kiro-Style Bottom Composer */}
       <div className="px-3 pb-3 pt-1 shrink-0 space-y-2">
-        <div className="rounded-xl border border-zinc-700/70 bg-[#1c1c22] focus-within:border-zinc-500 transition-colors p-2.5">
+        <div className="rounded-xl border border-zinc-300 dark:border-zinc-700/70 bg-white dark:bg-[#1c1c22] focus-within:border-blue-500 dark:focus-within:border-zinc-500 transition-colors p-2.5">
           <div className="relative">
             <textarea
               rows={2}
@@ -1176,12 +1178,12 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                 }
               }}
               placeholder="Ask a question or describe a task..."
-              className="w-full bg-transparent pr-8 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none resize-none"
+              className="w-full bg-transparent pr-8 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none resize-none"
             />
             <button
               onClick={() => handleSend()}
               disabled={!input.trim() || isStreaming}
-              className="absolute right-0 bottom-0.5 w-6 h-6 rounded-md bg-zinc-700 hover:bg-zinc-600 disabled:opacity-40 text-zinc-100 flex items-center justify-center cursor-pointer transition-colors"
+              className="absolute right-0 bottom-0.5 w-6 h-6 rounded-md bg-blue-600 dark:bg-zinc-700 hover:bg-blue-500 dark:hover:bg-zinc-600 disabled:opacity-40 text-white dark:text-zinc-100 flex items-center justify-center cursor-pointer transition-colors"
               title="Send (Enter)"
             >
               <ArrowUp className="w-3.5 h-3.5" />
@@ -1189,19 +1191,19 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
           </div>
 
           {/* Context & Mode Pills */}
-          <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-zinc-800/80 mt-1.5 text-[10.5px]">
+          <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-zinc-200 dark:border-zinc-800/80 mt-1.5 text-[10.5px]">
             <div className="flex items-center gap-1 min-w-0 flex-wrap">
               {currentSession && (
                 <button
                   onClick={() => setIncludeServerCtx((v) => !v)}
                   className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
                     includeServerCtx
-                      ? 'bg-zinc-800 text-zinc-200'
-                      : 'text-zinc-500 hover:text-zinc-300'
+                      ? 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-200'
+                      : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300'
                   }`}
                   title="Attach SSH server context"
                 >
-                  <Server className="w-2.5 h-2.5 text-emerald-400" />
+                  <Server className="w-2.5 h-2.5 text-emerald-500 dark:text-emerald-400" />
                   <span className="truncate max-w-[85px]">{currentSession.host}</span>
                 </button>
               )}
@@ -1210,12 +1212,12 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                   onClick={() => setIncludeFileCtx((v) => !v)}
                   className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
                     includeFileCtx
-                      ? 'bg-zinc-800 text-zinc-200'
-                      : 'text-zinc-500 hover:text-zinc-300'
+                      ? 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-200'
+                      : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300'
                   }`}
                   title={`Attach ${activeFile.name}`}
                 >
-                  <FileCode2 className="w-2.5 h-2.5 text-blue-400" />
+                  <FileCode2 className="w-2.5 h-2.5 text-blue-500 dark:text-blue-400" />
                   <span className="truncate max-w-[80px]">{activeFile.name}</span>
                 </button>
               )}
@@ -1227,8 +1229,8 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                   onClick={() => setRequireApproval((v) => !v)}
                   className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
                     requireApproval
-                      ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
                   }`}
                   title={
                     requireApproval
@@ -1245,8 +1247,8 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                 onClick={() => setEnableAgentTools((v) => !v)}
                 className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer shrink-0 transition-colors ${
                   enableAgentTools
-                    ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
-                    : 'text-zinc-400 hover:text-zinc-200'
+                    ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
                 }`}
                 title={
                   enableAgentTools
@@ -1266,17 +1268,17 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
           <select
             value={config.provider}
             onChange={(e) => handleProviderChange(e.target.value)}
-            className="bg-transparent hover:bg-zinc-800/80 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 hover:text-zinc-200 outline-none cursor-pointer max-w-[90px]"
+            className="bg-transparent hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80 rounded px-1.5 py-0.5 text-[11px] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 outline-none cursor-pointer max-w-[90px]"
             title="AI Provider"
           >
             {Object.entries(PROVIDER_PRESETS).map(([id, p]) => (
-              <option key={id} value={id} className="bg-zinc-900 text-zinc-100">
+              <option key={id} value={id} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
                 {p.label}
               </option>
             ))}
           </select>
 
-          <span className="text-zinc-700">/</span>
+          <span className="text-zinc-400 dark:text-zinc-700">/</span>
 
           {customModelMode ? (
             <input
@@ -1285,7 +1287,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
               onChange={(e) => setConfig(ai.Config.createFrom({ ...config, model: e.target.value }))}
               onBlur={() => persistConfig(config)}
               placeholder="Custom model ID..."
-              className="flex-1 min-w-0 bg-zinc-900 border border-zinc-700 rounded px-2 py-0.5 text-[11px] font-mono text-zinc-200 outline-none focus:border-blue-500"
+              className="flex-1 min-w-0 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded px-2 py-0.5 text-[11px] font-mono text-zinc-900 dark:text-zinc-200 outline-none focus:border-blue-500"
             />
           ) : (
             <select
@@ -1297,15 +1299,15 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                   persistConfig(ai.Config.createFrom({ ...config, model: e.target.value }));
                 }
               }}
-              className="flex-1 min-w-0 bg-transparent hover:bg-zinc-800/80 rounded px-1.5 py-0.5 text-[11px] font-mono text-zinc-300 outline-none cursor-pointer truncate"
+              className="flex-1 min-w-0 bg-transparent hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80 rounded px-1.5 py-0.5 text-[11px] font-mono text-zinc-700 dark:text-zinc-300 outline-none cursor-pointer truncate"
               title="Select Model"
             >
               {availableModels.map((m) => (
-                <option key={m} value={m} className="bg-zinc-900 text-zinc-100">
+                <option key={m} value={m} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
                   {m}
                 </option>
               ))}
-              <option value="__custom__" className="bg-zinc-900 text-zinc-100">
+              <option value="__custom__" className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
                 Custom model ID...
               </option>
             </select>
@@ -1313,7 +1315,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
 
           <button
             onClick={() => setCustomModelMode((v) => !v)}
-            className="p-1 rounded hover:bg-zinc-800 text-zinc-500 hover:text-zinc-200 cursor-pointer shrink-0"
+            className="p-1 rounded hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer shrink-0"
             title={customModelMode ? 'Use model dropdown' : 'Type custom model ID'}
           >
             <Terminal className="w-3 h-3" />

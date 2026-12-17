@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Minus, Square, X, Server, Terminal, Settings as SettingsIcon, Search, AppWindow, ScrollText } from 'lucide-react';
+import { Minus, Square, X, Server, Terminal, Settings as SettingsIcon, Search, AppWindow, ScrollText, Sparkles } from 'lucide-react';
 import {
   WindowMinimise,
   WindowToggleMaximise,
@@ -19,6 +19,8 @@ interface TitleBarProps {
   onQuickOpen?: () => void;
   onOpenCommandPalette?: () => void;
   onNewWindow?: () => void;
+  isAIPanelOpen?: boolean;
+  onToggleAIPanel?: () => void;
 }
 
 function RestoreIcon({ className = 'w-3 h-3' }: { className?: string }) {
@@ -40,6 +42,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onQuickOpen,
   onOpenCommandPalette,
   onNewWindow,
+  isAIPanelOpen,
+  onToggleAIPanel,
 }) => {
   const [isMaximised, setIsMaximised] = useState(false);
 
@@ -193,6 +197,22 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             className="h-full px-2.5 flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             <AppWindow className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {/* AI Assistant Sidepanel Toggle */}
+        {onToggleAIPanel && (
+          <button
+            type="button"
+            onClick={onToggleAIPanel}
+            title="Toggle AI Assistant Sidepanel (Ctrl+Shift+L)"
+            className={`h-full px-2.5 flex items-center justify-center transition-colors cursor-pointer ${
+              isAIPanelOpen
+                ? 'text-blue-500 bg-blue-500/10'
+                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
           </button>
         )}
 

@@ -4,6 +4,8 @@ import {tunnel} from '../models';
 import {updater} from '../models';
 import {models} from '../models';
 import {main} from '../models';
+import {ai} from '../models';
+import {mcp} from '../models';
 import {connections} from '../models';
 import {transfer} from '../models';
 import {sftpclient} from '../models';
@@ -54,7 +56,11 @@ export function DownloadRemotePath(arg1:string,arg2:string,arg3:boolean):Promise
 
 export function ExecRemoteCommand(arg1:string,arg2:string,arg3:string):Promise<models.RemoteExecResult>;
 
+export function FetchAIModels(arg1:string,arg2:string,arg3:string):Promise<Array<string>>;
+
 export function GenerateSSHKey(arg1:models.GenerateSSHKeyRequest):Promise<models.GeneratedSSHKey>;
+
+export function GetAIConfig():Promise<ai.Config>;
 
 export function GetAppVersion():Promise<string>;
 
@@ -63,6 +69,8 @@ export function GetDefaultSSHConfigPath():Promise<string>;
 export function GetInitialProfileID():Promise<string>;
 
 export function GetKnownHosts():Promise<Array<models.KnownHostEntry>>;
+
+export function GetMCPStatus():Promise<mcp.Status>;
 
 export function GetProfileSecret(arg1:string):Promise<string>;
 
@@ -118,6 +126,8 @@ export function RestartPortForward(arg1:string,arg2:string):Promise<tunnel.Tunne
 
 export function RunNetworkDiag(arg1:string,arg2:string,arg3:string):Promise<models.NetworkDiagResult>;
 
+export function SaveAIConfig(arg1:ai.Config):Promise<void>;
+
 export function SaveDynamicPortForwardConfig(arg1:string,arg2:number,arg3:string):Promise<tunnel.TunnelInfo>;
 
 export function SavePortForwardConfig(arg1:string,arg2:number,arg3:string,arg4:number,arg5:string):Promise<tunnel.TunnelInfo>;
@@ -136,6 +146,8 @@ export function SelectLocalDirectory():Promise<string>;
 
 export function SelectPrivateKeyFile():Promise<string>;
 
+export function SendAIChat(arg1:ai.ChatRequest):Promise<ai.ChatResponse>;
+
 export function SendTerminalInput(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function SetRemoteCwd(arg1:string,arg2:string,arg3:string):Promise<void>;
@@ -144,6 +156,8 @@ export function StartDynamicPortForward(arg1:string,arg2:number,arg3:string):Pro
 
 export function StartLogTail(arg1:string,arg2:string,arg3:string,arg4:number):Promise<void>;
 
+export function StartMCPServer(arg1:number,arg2:string):Promise<void>;
+
 export function StartPortForward(arg1:string,arg2:number,arg3:string,arg4:number,arg5:string):Promise<tunnel.TunnelInfo>;
 
 export function StartRemotePortForward(arg1:string,arg2:number,arg3:string,arg4:number,arg5:string):Promise<tunnel.TunnelInfo>;
@@ -151,6 +165,8 @@ export function StartRemotePortForward(arg1:string,arg2:number,arg3:string,arg4:
 export function StartTerminalSession(arg1:string,arg2:string,arg3:number,arg4:number):Promise<void>;
 
 export function StopLogTail(arg1:string,arg2:string):Promise<void>;
+
+export function StopMCPServer():Promise<void>;
 
 export function StopPortForward(arg1:string):Promise<void>;
 

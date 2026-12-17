@@ -14,8 +14,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"termlet/internal/ai"
 	"termlet/internal/connections"
 	"termlet/internal/diagnostics"
+	"termlet/internal/mcp"
 	"termlet/internal/models"
 	"termlet/internal/sftpclient"
 	"termlet/internal/sshconfig"
@@ -45,6 +47,8 @@ type App struct {
 	tunnelMgr        *tunnel.Manager
 	transferMgr      *transfer.Manager
 	snippetStore     *storage.SnippetStorage
+	mcpServer        *mcp.Server
+	aiConfigStore    *ai.ConfigStore
 }
 
 // ConnectResponse wraps the outcome of a Connect request.
@@ -77,6 +81,13 @@ func NewApp(initialProfileID string) *App {
 		fmt.Printf("warning: failed to init snippet storage: %v\n", err)
 	}
 
+	aiConfigStore, err := ai.NewConfigStore()
+	if err != nil {
+		fmt.Printf("warning: failed to init AI config storage: %v\n", err)
+	}
+
+	mcpSrv := mcp.NewServer(connMgr, profileStore)
+
 	app := &App{
 		initialProfileID: initialProfileID,
 		profileStore:     profileStore,
@@ -85,6 +96,8 @@ func NewApp(initialProfileID string) *App {
 		updater:          upd,
 		tunnelMgr:        tunnelMgr,
 		snippetStore:     snippetStore,
+		mcpServer:        mcpSrv,
+		aiConfigStore:    aiConfigStore,
 	}
 
 	app.transferMgr = transfer.NewManager(func(eventName string, data ...interface{}) {
@@ -100,6 +113,13 @@ func NewApp(initialProfileID string) *App {
 // so we can call the runtime methods.
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	if a.aiConfigStore != nil && a.mcpServer != nil {
+		if cfg, err := a.aiConfigStore.Load(); err == nil && cfg.MCPEnabled {
+			if err := a.mcpServer.StartHTTP(cfg.MCPPort, cfg.MCPToken); err != nil {
+				fmt.Printf("warning: failed to start local MCP server: %v\n", err)
+			}
+		}
+	}
 	if a.connMgr != nil {
 		a.connMgr.SetDroppedHandler(func(sessionID string, profile connections.Profile, reason error) {
 			if a.ctx != nil {
@@ -118,6 +138,9 @@ func (a *App) startup(ctx context.Context) {
 
 // shutdown is called during application termination.
 func (a *App) shutdown(ctx context.Context) {
+	if a.mcpServer != nil {
+		a.mcpServer.Stop()
+	}
 	if a.tunnelMgr != nil {
 		a.tunnelMgr.CloseAll()
 	}
@@ -1379,4 +1402,90 @@ func (a *App) StopLogTail(sessionID string, streamID string) error {
 	}
 	sess.StopLogTail(streamID)
 	return nil
+}
+
+// --- AI Sidepanel & MCP Server Bindings ---
+
+// GetAIConfig returns the saved AI & MCP configuration.
+func (a *App) GetAIConfig() (ai.Config, error) {
+	if a.aiConfigStore == nil {
+		return ai.DefaultConfig(), nil
+	}
+	return a.aiConfigStore.Load()
+}
+
+// SaveAIConfig persists AI & MCP configuration and updates the local MCP server state if needed.
+func (a *App) SaveAIConfig(cfg ai.Config) error {
+	if a.aiConfigStore != nil {
+		if err := a.aiConfigStore.Save(cfg); err != nil {
+			return err
+		}
+	}
+	if a.mcpServer != nil {
+		if cfg.MCPEnabled {
+			return a.mcpServer.StartHTTP(cfg.MCPPort, cfg.MCPToken)
+		}
+		a.mcpServer.Stop()
+	}
+	return nil
+}
+
+// SendAIChat sends a chat completion request to the configured LLM provider via Go (avoids CORS).
+func (a *App) SendAIChat(req ai.ChatRequest) (*ai.ChatResponse, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	// Fill API key from stored config if omitted by caller
+	if strings.TrimSpace(req.APIKey) == "" && a.aiConfigStore != nil {
+		if cfg, err := a.aiConfigStore.Load(); err == nil {
+			if k, ok := cfg.APIKeys[strings.ToLower(req.Provider)]; ok {
+				req.APIKey = k
+			}
+			if strings.TrimSpace(req.BaseURL) == "" {
+				req.BaseURL = cfg.BaseURL
+			}
+		}
+	}
+	return ai.SendChat(ctx, req)
+}
+
+// FetchAIModels queries available models for a given provider.
+func (a *App) FetchAIModels(provider string, apiKey string, baseURL string) ([]string, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if strings.TrimSpace(apiKey) == "" && a.aiConfigStore != nil {
+		if cfg, err := a.aiConfigStore.Load(); err == nil {
+			apiKey = cfg.APIKeys[strings.ToLower(provider)]
+			if strings.TrimSpace(baseURL) == "" {
+				baseURL = cfg.BaseURL
+			}
+		}
+	}
+	return ai.FetchAvailableModels(ctx, provider, apiKey, baseURL)
+}
+
+// GetMCPStatus returns the current status of the built-in MCP HTTP server.
+func (a *App) GetMCPStatus() mcp.Status {
+	if a.mcpServer == nil {
+		return mcp.Status{Port: mcp.DefaultPort}
+	}
+	return a.mcpServer.Status()
+}
+
+// StartMCPServer starts or restarts the built-in MCP HTTP server on the specified port.
+func (a *App) StartMCPServer(port int, authToken string) error {
+	if a.mcpServer == nil {
+		return fmt.Errorf("MCP server not initialized")
+	}
+	return a.mcpServer.StartHTTP(port, authToken)
+}
+
+// StopMCPServer stops the built-in MCP HTTP server.
+func (a *App) StopMCPServer() {
+	if a.mcpServer != nil {
+		a.mcpServer.Stop()
+	}
 }

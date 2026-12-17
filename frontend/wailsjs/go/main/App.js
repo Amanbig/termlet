@@ -94,8 +94,16 @@ export function ExecRemoteCommand(arg1, arg2, arg3) {
   return window['go']['main']['App']['ExecRemoteCommand'](arg1, arg2, arg3);
 }
 
+export function FetchAIModels(arg1, arg2, arg3) {
+  return window['go']['main']['App']['FetchAIModels'](arg1, arg2, arg3);
+}
+
 export function GenerateSSHKey(arg1) {
   return window['go']['main']['App']['GenerateSSHKey'](arg1);
+}
+
+export function GetAIConfig() {
+  return window['go']['main']['App']['GetAIConfig']();
 }
 
 export function GetAppVersion() {
@@ -112,6 +120,10 @@ export function GetInitialProfileID() {
 
 export function GetKnownHosts() {
   return window['go']['main']['App']['GetKnownHosts']();
+}
+
+export function GetMCPStatus() {
+  return window['go']['main']['App']['GetMCPStatus']();
 }
 
 export function GetProfileSecret(arg1) {
@@ -222,6 +234,10 @@ export function RunNetworkDiag(arg1, arg2, arg3) {
   return window['go']['main']['App']['RunNetworkDiag'](arg1, arg2, arg3);
 }
 
+export function SaveAIConfig(arg1) {
+  return window['go']['main']['App']['SaveAIConfig'](arg1);
+}
+
 export function SaveDynamicPortForwardConfig(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveDynamicPortForwardConfig'](arg1, arg2, arg3);
 }
@@ -258,6 +274,10 @@ export function SelectPrivateKeyFile() {
   return window['go']['main']['App']['SelectPrivateKeyFile']();
 }
 
+export function SendAIChat(arg1) {
+  return window['go']['main']['App']['SendAIChat'](arg1);
+}
+
 export function SendTerminalInput(arg1, arg2, arg3) {
   return window['go']['main']['App']['SendTerminalInput'](arg1, arg2, arg3);
 }
@@ -274,6 +294,10 @@ export function StartLogTail(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['StartLogTail'](arg1, arg2, arg3, arg4);
 }
 
+export function StartMCPServer(arg1, arg2) {
+  return window['go']['main']['App']['StartMCPServer'](arg1, arg2);
+}
+
 export function StartPortForward(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['StartPortForward'](arg1, arg2, arg3, arg4, arg5);
 }
@@ -288,6 +312,10 @@ export function StartTerminalSession(arg1, arg2, arg3, arg4) {
 
 export function StopLogTail(arg1, arg2) {
   return window['go']['main']['App']['StopLogTail'](arg1, arg2);
+}
+
+export function StopMCPServer() {
+  return window['go']['main']['App']['StopMCPServer']();
 }
 
 export function StopPortForward(arg1) {

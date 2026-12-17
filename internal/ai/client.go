@@ -16,7 +16,7 @@ import (
 
 // Config stores AI provider settings, API keys, and MCP server configuration.
 type Config struct {
-	Provider   string            `json:"provider"`    // openai | anthropic | gemini | ollama | custom
+	Provider   string            `json:"provider"` // openai | anthropic | gemini | ollama | custom
 	Model      string            `json:"model"`
 	BaseURL    string            `json:"base_url,omitempty"`
 	APIKeys    map[string]string `json:"api_keys,omitempty"`

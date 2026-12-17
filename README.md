@@ -23,6 +23,7 @@
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#features">Features</a> ·
+  <a href="#ai-assistant--mcp-server">MCP &amp; AI</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="CONTRIBUTING.md">Contribute</a> ·
   <a href="https://github.com/Amanbig/termlet/discussions">Discussions</a> ·
@@ -42,12 +43,58 @@ Built with [Wails v2](https://wails.io) (Go) and React 19 + TypeScript, so it sh
 ## Features
 
 - **SSH terminal and profiles**: save servers, use passwords, private keys (with passphrases), or your SSH agent. Host keys are verified, with a warning when a key changes.
-- **Multi-tab interactive remote terminal**: true real-time PTY terminal powered by `@xterm/xterm` with interactive TTY support (`htop`, `vim`, `nano`, `docker exec -it`, `sudo`), live progress bars (`docker pull`), multi-tab concurrency, tab renaming/duplication, and draggable drawer resizing.
-- **SFTP file browser**: browse, create, rename, delete, and upload files on the remote host with bi-directional terminal CWD sync.
+- **Multi-tab interactive remote terminal**: VS Code-style panel (`PROBLEMS`, `OUTPUT`, `TERMINAL`, `PORTS`), horizontal & vertical split panes, session recording & export (`.cast`, `.txt`, `.html`), and interactive TTY support (`htop`, `vim`, `docker exec -it`, `sudo`).
+- **SFTP file browser & Directory Sync**: browse, create, rename, delete, upload, compare & sync local/remote directories (`Pull`, `Push`, `Mirror`), and **Live Log Tailer** (`tail -F` with regex & severity filtering).
 - **Remote code editor**: CodeMirror 6 with syntax highlighting, multiple tabs, 14 themes, and <kbd>Ctrl</kbd>+<kbd>S</kbd> to save straight to the server. Binary files are detected and not opened.
-- **Local port forwarding** (`ssh -L`): create, start, and stop tunnels from a dedicated view. Forwards are saved with the profile, with one-click "open in browser" and presets for common services (HTTP, Vite, PostgreSQL, MySQL, Redis, Traefik).
+- **Port forwarding** (`ssh -L`, `-D`, `-R`): Local, Dynamic SOCKS5, and Remote Reverse port forwarding saved with profiles, with live health checks and one-click "open in browser".
+- **Server Diagnostics & Network Toolkit**: instant CPU, RAM, Swap, Disk, Uptime, top processes, plus `ping`, DNS lookup, port probe, listening sockets, and `traceroute`.
+- **AI Agent Sidepanel & Built-in MCP Server**: streaming AI assistant (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>) with Supervised tool approval, plus a local MCP server for Claude Code, Codex, and Cursor.
 - **Auto-update**: checks GitHub Releases and installs updates in place (`.deb`, `.rpm`, Windows installer, or portable binary).
-- **Polished UI**: frameless window, resizable sidebar and terminal drawer, light and dark themes, and readable error messages with troubleshooting hints.
+- **Polished UI**: frameless window, resizable sidebars and terminal drawer, light and dark themes, and readable error messages with troubleshooting hints.
+
+## AI Assistant & MCP Server
+
+Termlet includes a built-in **Model Context Protocol (MCP) Server** and an embedded **AI Agent Sidepanel** so both external coding agents and the in-app assistant can safely interact with your active SSH sessions (including Jump Hosts).
+
+### Connecting External Agents (Claude Code, Codex, Cursor)
+
+Termlet runs a local loopback HTTP MCP server at `http://127.0.0.1:4747/mcp` while the app is open, and also provides a headless `termlet mcp` stdio bridge (which proxies to the running desktop instance automatically):
+
+- **Claude Code (HTTP — recommended when Termlet is open)**:
+  ```bash
+  claude mcp add --transport http termlet http://127.0.0.1:4747/mcp
+  ```
+- **Claude Code (stdio)**:
+  ```bash
+  claude mcp add termlet -- termlet mcp
+  ```
+- **Codex (`~/.codex/config.toml`)**:
+  ```toml
+  [mcp_servers.termlet]
+  command = "termlet"
+  args = ["mcp"]
+  ```
+
+You can toggle the MCP server, change the port, set an optional Bearer token, and copy these commands directly from **Settings &rarr; MCP Server & AI Agents**.
+
+### Exposed MCP Tools
+
+| Tool | Description |
+| :--- | :--- |
+| `list_profiles` | List saved SSH server profiles (secrets are never exposed) |
+| `list_sessions` | List active SSH connections and their status |
+| `exec_command` | Execute a shell command on an active SSH session |
+| `list_remote_files` | List files and directories via SFTP |
+| `read_remote_file` | Read remote file contents via SFTP (`.env` values are automatically redacted) |
+| `write_remote_file` | Write or update a remote file via SFTP |
+| `get_system_stats` | Collect CPU, RAM, Swap, Disk, Uptime, and top processes |
+| `tail_remote_log` | Read the last *N* lines of a remote log file |
+
+### Security & Secret Protection
+
+- **`.env` Redaction**: Whenever `.env` files (e.g. `.env`, `.env.local`, `.env.production`) are read via `read_remote_file`, attached in the AI sidepanel, or inspected via `cat .env` / `printenv`, Termlet masks values as `KEY=[REDACTED]` while keeping variable names visible.
+- **Supervised Mode**: In the AI Sidepanel (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>), mutating tools (`exec_command`, `write_remote_file`) prompt for **Allow / Deny** approval by default before running.
+- **Local Loopback Only**: The HTTP MCP server binds strictly to `127.0.0.1` and supports optional Bearer token authentication.
 
 ## Install
 
@@ -119,6 +166,10 @@ cd frontend && npx tsc --noEmit
 termlet/
 ├── app.go, main.go        # Wails entrypoint and Go ↔ frontend bindings
 ├── internal/
+│   ├── ai/                # Streaming AI agent loop, provider clients, .env redaction
+│   ├── mcp/               # Built-in MCP server (HTTP + stdio)
+│   ├── diagnostics/       # Server system stats & network toolkit
+│   ├── syncdir/           # SFTP directory compare & sync engine
 │   ├── sshclient/         # SSH client, PTY sessions, authentication
 │   ├── sftpclient/        # SFTP file operations
 │   ├── tunnel/            # Local port forwarding manager

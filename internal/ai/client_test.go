@@ -121,3 +121,23 @@ func TestRedactEnvContent(t *testing.T) {
 		t.Fatalf("expected keys and empty vars preserved, got:\n%s", redacted)
 	}
 }
+
+func TestRedactCommandOutputIfEnv(t *testing.T) {
+	out := RedactCommandOutputIfEnv("cat /app/.env", "JWT_SECRET=abc123xyz\nPORT=8080\n")
+	if strings.Contains(out, "abc123xyz") || strings.Contains(out, "8080") {
+		t.Fatalf("expected .env command output to be redacted, got %s", out)
+	}
+	if !strings.Contains(out, "JWT_SECRET=[REDACTED]") {
+		t.Fatalf("expected key preserved, got %s", out)
+	}
+
+	dump := RedactCommandOutputIfEnv("printenv", "AWS_SECRET=secret999\n")
+	if strings.Contains(dump, "secret999") {
+		t.Fatalf("expected printenv output to be redacted, got %s", dump)
+	}
+
+	safe := RedactCommandOutputIfEnv("ls -la", "JWT_SECRET=abc123xyz")
+	if safe != "JWT_SECRET=abc123xyz" {
+		t.Fatalf("expected non-env command output untouched, got %s", safe)
+	}
+}

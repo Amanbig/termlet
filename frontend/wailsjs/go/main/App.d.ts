@@ -122,6 +122,8 @@ export function ResetDefaultSnippets():Promise<Array<models.Snippet>>;
 
 export function ResizeTerminal(arg1:string,arg2:string,arg3:number,arg4:number):Promise<void>;
 
+export function ResolveAIToolApproval(arg1:string,arg2:boolean):Promise<void>;
+
 export function RestartApp():Promise<void>;
 
 export function RestartPortForward(arg1:string,arg2:string):Promise<tunnel.TunnelInfo>;

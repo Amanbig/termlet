@@ -42,3 +42,24 @@ func RedactEnvContent(content string) string {
 
 	return strings.Join(out, "\n")
 }
+
+// RedactCommandOutputIfEnv redacts KEY=VALUE lines if the executed shell command inspects .env files or environment dumps.
+func RedactCommandOutputIfEnv(command string, output string) string {
+	if strings.TrimSpace(output) == "" {
+		return output
+	}
+	lower := strings.ToLower(command)
+	targetsEnvFile := strings.Contains(lower, ".env") && !strings.Contains(lower, ".env.example") && !strings.Contains(lower, ".env.sample") && !strings.Contains(lower, ".env.template")
+	isEnvDump := false
+	for _, token := range strings.Fields(lower) {
+		clean := strings.Trim(token, ";|&()")
+		if clean == "env" || clean == "printenv" {
+			isEnvDump = true
+			break
+		}
+	}
+	if targetsEnvFile || isEnvDump {
+		return RedactEnvContent(output)
+	}
+	return output
+}

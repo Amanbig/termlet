@@ -607,6 +607,9 @@ func (s *Server) executeTool(ctx context.Context, name string, args map[string]i
 		if err != nil && res == nil {
 			return textResult("command execution failed: "+err.Error(), true)
 		}
+		if res != nil {
+			res.Output = ai.RedactCommandOutputIfEnv(cmd, res.Output)
+		}
 		return jsonResult(res)
 
 	case "list_remote_files":

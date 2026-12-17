@@ -16,18 +16,19 @@ import (
 
 // AgentRequest configures a streaming agentic chat turn.
 type AgentRequest struct {
-	Provider    string        `json:"provider"`
-	Model       string        `json:"model"`
-	APIKey      string        `json:"api_key,omitempty"`
-	BaseURL     string        `json:"base_url,omitempty"`
-	System      string        `json:"system,omitempty"`
-	Messages    []ChatMessage `json:"messages"`
-	EnableTools bool          `json:"enable_tools"`
+	Provider            string        `json:"provider"`
+	Model               string        `json:"model"`
+	APIKey              string        `json:"api_key,omitempty"`
+	BaseURL             string        `json:"base_url,omitempty"`
+	System              string        `json:"system,omitempty"`
+	Messages            []ChatMessage `json:"messages"`
+	EnableTools         bool          `json:"enable_tools"`
+	RequireToolApproval bool          `json:"require_tool_approval"`
 }
 
 // StreamEvent is emitted to the frontend over Wails events during streaming.
 type StreamEvent struct {
-	Type       string `json:"type"` // thought_delta | text_delta | tool_start | tool_result | done | error
+	Type       string `json:"type"` // thought_delta | text_delta | tool_start | tool_approval_required | tool_result | done | error
 	Delta      string `json:"delta,omitempty"`
 	ToolID     string `json:"tool_id,omitempty"`
 	ToolName   string `json:"tool_name,omitempty"`
@@ -37,6 +38,11 @@ type StreamEvent struct {
 	ElapsedMs  int64  `json:"elapsed_ms,omitempty"`
 	Error      string `json:"error,omitempty"`
 }
+
+// ToolApprovalFunc blocks until the user approves or denies a mutating tool call.
+type ToolApprovalFunc func(toolID, toolName, toolArgs string) bool
+
+type toolRunnerFunc func(toolID, name, rawArgs string) (string, bool)
 
 type agentToolDef struct {
 	Name        string
@@ -178,6 +184,9 @@ func executeServerTool(ctx context.Context, sess *connections.Session, name stri
 		if err != nil && res == nil {
 			return "command failed: " + err.Error(), true
 		}
+		if res != nil {
+			res.Output = RedactCommandOutputIfEnv(cmd, res.Output)
+		}
 		b, _ := json.MarshalIndent(res, "", "  ")
 		return string(b), res != nil && res.ExitCode != 0
 
@@ -277,6 +286,11 @@ func executeServerTool(ctx context.Context, sess *connections.Session, name stri
 
 // RunAgentStream executes a streaming multi-step AI agent loop with tool calls and emits StreamEvents.
 func RunAgentStream(ctx context.Context, req AgentRequest, sess *connections.Session, emit func(StreamEvent)) {
+	RunAgentStreamWithApproval(ctx, req, sess, emit, nil)
+}
+
+// RunAgentStreamWithApproval executes a streaming agent loop with optional user approval for mutating tools.
+func RunAgentStreamWithApproval(ctx context.Context, req AgentRequest, sess *connections.Session, emit func(StreamEvent), approveFn ToolApprovalFunc) {
 	startTime := time.Now()
 	provider := strings.ToLower(strings.TrimSpace(req.Provider))
 	if provider == "" {
@@ -288,24 +302,39 @@ func RunAgentStream(ctx context.Context, req AgentRequest, sess *connections.Ses
 		return
 	}
 
+	runTool := func(toolID, name, rawArgs string) (string, bool) {
+		if req.RequireToolApproval && approveFn != nil && (name == "exec_command" || name == "write_remote_file") {
+			emit(StreamEvent{
+				Type:     "tool_approval_required",
+				ToolID:   toolID,
+				ToolName: name,
+				ToolArgs: rawArgs,
+			})
+			if !approveFn(toolID, name, rawArgs) {
+				return "Tool execution denied by user.", true
+			}
+		}
+		return executeServerTool(ctx, sess, name, rawArgs)
+	}
+
 	var err error
 	switch provider {
 	case "anthropic":
-		err = streamAnthropicAgent(ctx, req, model, sess, emit)
+		err = streamAnthropicAgent(ctx, req, model, sess != nil, runTool, emit)
 	case "gemini":
-		err = streamGeminiAgent(ctx, req, model, sess, emit)
+		err = streamGeminiAgent(ctx, req, model, sess != nil, runTool, emit)
 	case "ollama":
 		base := strings.TrimRight(strings.TrimSpace(req.BaseURL), "/")
 		if base == "" {
 			base = "http://127.0.0.1:11434/v1"
 		}
-		err = streamOpenAIAgent(ctx, req, model, base, sess, emit)
+		err = streamOpenAIAgent(ctx, req, model, base, sess != nil, runTool, emit)
 	case "openai", "custom":
 		base := strings.TrimRight(strings.TrimSpace(req.BaseURL), "/")
 		if base == "" {
 			base = "https://api.openai.com/v1"
 		}
-		err = streamOpenAIAgent(ctx, req, model, base, sess, emit)
+		err = streamOpenAIAgent(ctx, req, model, base, sess != nil, runTool, emit)
 	default:
 		err = fmt.Errorf("unsupported provider: %s", req.Provider)
 	}
@@ -321,7 +350,7 @@ func RunAgentStream(ctx context.Context, req AgentRequest, sess *connections.Ses
 	emit(StreamEvent{Type: "done", ElapsedMs: time.Since(startTime).Milliseconds()})
 }
 
-func streamOpenAIAgent(ctx context.Context, req AgentRequest, model, baseURL string, sess *connections.Session, emit func(StreamEvent)) error {
+func streamOpenAIAgent(ctx context.Context, req AgentRequest, model, baseURL string, hasSession bool, runTool toolRunnerFunc, emit func(StreamEvent)) error {
 	msgs := make([]map[string]interface{}, 0, len(req.Messages)+1)
 	if strings.TrimSpace(req.System) != "" {
 		msgs = append(msgs, map[string]interface{}{"role": "system", "content": req.System})
@@ -331,7 +360,7 @@ func streamOpenAIAgent(ctx context.Context, req AgentRequest, model, baseURL str
 	}
 
 	var tools []map[string]interface{}
-	if req.EnableTools && sess != nil {
+	if req.EnableTools && hasSession {
 		for _, td := range defaultAgentTools() {
 			tools = append(tools, map[string]interface{}{
 				"type": "function",
@@ -491,7 +520,7 @@ func streamOpenAIAgent(ctx context.Context, req AgentRequest, model, baseURL str
 				ToolName: pt.Name,
 				ToolArgs: argsStr,
 			})
-			out, isErr := executeServerTool(ctx, sess, pt.Name, argsStr)
+			out, isErr := runTool(pt.ID, pt.Name, argsStr)
 			emit(StreamEvent{
 				Type:       "tool_result",
 				ToolID:     pt.ID,
@@ -510,7 +539,7 @@ func streamOpenAIAgent(ctx context.Context, req AgentRequest, model, baseURL str
 	return nil
 }
 
-func streamAnthropicAgent(ctx context.Context, req AgentRequest, model string, sess *connections.Session, emit func(StreamEvent)) error {
+func streamAnthropicAgent(ctx context.Context, req AgentRequest, model string, hasSession bool, runTool toolRunnerFunc, emit func(StreamEvent)) error {
 	if strings.TrimSpace(req.APIKey) == "" {
 		return fmt.Errorf("Anthropic API key is required")
 	}
@@ -525,7 +554,7 @@ func streamAnthropicAgent(ctx context.Context, req AgentRequest, model string, s
 	}
 
 	var tools []map[string]interface{}
-	if req.EnableTools && sess != nil {
+	if req.EnableTools && hasSession {
 		for _, td := range defaultAgentTools() {
 			tools = append(tools, map[string]interface{}{
 				"name":         td.Name,
@@ -664,7 +693,7 @@ func streamAnthropicAgent(ctx context.Context, req AgentRequest, model string, s
 			})
 
 			emit(StreamEvent{Type: "tool_start", ToolID: b.ID, ToolName: b.Name, ToolArgs: argsStr})
-			out, isErr := executeServerTool(ctx, sess, b.Name, argsStr)
+			out, isErr := runTool(b.ID, b.Name, argsStr)
 			emit(StreamEvent{Type: "tool_result", ToolID: b.ID, ToolName: b.Name, ToolArgs: argsStr, ToolOutput: out, ToolError: isErr})
 
 			toolResults = append(toolResults, map[string]interface{}{
@@ -681,7 +710,7 @@ func streamAnthropicAgent(ctx context.Context, req AgentRequest, model string, s
 	return nil
 }
 
-func streamGeminiAgent(ctx context.Context, req AgentRequest, model string, sess *connections.Session, emit func(StreamEvent)) error {
+func streamGeminiAgent(ctx context.Context, req AgentRequest, model string, hasSession bool, runTool toolRunnerFunc, emit func(StreamEvent)) error {
 	if strings.TrimSpace(req.APIKey) == "" {
 		return fmt.Errorf("Gemini API key is required")
 	}
@@ -699,7 +728,7 @@ func streamGeminiAgent(ctx context.Context, req AgentRequest, model string, sess
 	}
 
 	var funcDecls []map[string]interface{}
-	if req.EnableTools && sess != nil {
+	if req.EnableTools && hasSession {
 		for _, td := range defaultAgentTools() {
 			funcDecls = append(funcDecls, map[string]interface{}{
 				"name":        td.Name,
@@ -813,7 +842,7 @@ func streamGeminiAgent(ctx context.Context, req AgentRequest, model string, sess
 			argsStr := string(argsBytes)
 			toolID := fmt.Sprintf("gem_%d_%d", turn, idx)
 			emit(StreamEvent{Type: "tool_start", ToolID: toolID, ToolName: c.Name, ToolArgs: argsStr})
-			out, isErr := executeServerTool(ctx, sess, c.Name, argsStr)
+			out, isErr := runTool(toolID, c.Name, argsStr)
 			emit(StreamEvent{Type: "tool_result", ToolID: toolID, ToolName: c.Name, ToolArgs: argsStr, ToolOutput: out, ToolError: isErr})
 
 			responseParts = append(responseParts, map[string]interface{}{

@@ -52,6 +52,8 @@ type App struct {
 	aiConfigStore    *ai.ConfigStore
 	aiStreamsMu      sync.Mutex
 	aiStreams        map[string]context.CancelFunc
+	aiApprovalsMu    sync.Mutex
+	aiApprovals      map[string]chan bool
 }
 
 // ConnectResponse wraps the outcome of a Connect request.
@@ -102,6 +104,7 @@ func NewApp(initialProfileID string) *App {
 		mcpServer:        mcpSrv,
 		aiConfigStore:    aiConfigStore,
 		aiStreams:        make(map[string]context.CancelFunc),
+		aiApprovals:      make(map[string]chan bool),
 	}
 
 	app.transferMgr = transfer.NewManager(func(eventName string, data ...interface{}) {
@@ -1535,6 +1538,29 @@ func (a *App) StartAIAgentStream(streamID string, sessionID string, req ai.Agent
 	a.aiStreamsMu.Unlock()
 
 	eventName := "ai:stream:" + streamID
+	approveFn := func(toolID, toolName, toolArgs string) bool {
+		ch := make(chan bool, 1)
+		a.aiApprovalsMu.Lock()
+		if a.aiApprovals == nil {
+			a.aiApprovals = make(map[string]chan bool)
+		}
+		a.aiApprovals[toolID] = ch
+		a.aiApprovalsMu.Unlock()
+
+		defer func() {
+			a.aiApprovalsMu.Lock()
+			delete(a.aiApprovals, toolID)
+			a.aiApprovalsMu.Unlock()
+		}()
+
+		select {
+		case approved := <-ch:
+			return approved
+		case <-streamCtx.Done():
+			return false
+		}
+	}
+
 	go func() {
 		defer func() {
 			cancel()
@@ -1542,14 +1568,30 @@ func (a *App) StartAIAgentStream(streamID string, sessionID string, req ai.Agent
 			delete(a.aiStreams, streamID)
 			a.aiStreamsMu.Unlock()
 		}()
-		ai.RunAgentStream(streamCtx, req, sess, func(ev ai.StreamEvent) {
+		ai.RunAgentStreamWithApproval(streamCtx, req, sess, func(ev ai.StreamEvent) {
 			if a.ctx != nil {
 				wailsRuntime.EventsEmit(a.ctx, eventName, ev)
 			}
-		})
+		}, approveFn)
 	}()
 
 	return nil
+}
+
+// ResolveAIToolApproval resolves a pending Supervised-mode tool execution prompt.
+func (a *App) ResolveAIToolApproval(toolID string, approved bool) {
+	a.aiApprovalsMu.Lock()
+	ch, ok := a.aiApprovals[toolID]
+	if ok {
+		delete(a.aiApprovals, toolID)
+	}
+	a.aiApprovalsMu.Unlock()
+	if ok && ch != nil {
+		select {
+		case ch <- approved:
+		default:
+		}
+	}
 }
 
 // CancelAIAgentStream cancels an in-progress streaming AI agent turn.

@@ -226,6 +226,10 @@ export function ResizeTerminal(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['ResizeTerminal'](arg1, arg2, arg3, arg4);
 }
 
+export function ResolveAIToolApproval(arg1, arg2) {
+  return window['go']['main']['App']['ResolveAIToolApproval'](arg1, arg2);
+}
+
 export function RestartApp() {
   return window['go']['main']['App']['RestartApp']();
 }

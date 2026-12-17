@@ -1,6 +1,6 @@
 # Termlet v0.11.0 🚀
 
-Termlet **v0.11.0** introduces a built-in **Model Context Protocol (MCP) Server** for external coding agents (**Claude Code**, **Codex**, **Cursor**), a **VS Code-style AI Assistant Sidepanel** with multi-provider model selection, and consolidated Dependabot updates across Go and NPM.
+Termlet **v0.11.0** introduces a built-in **Model Context Protocol (MCP) Server** for external coding agents (**Claude Code**, **Codex**, **Cursor**), a **Kiro-style Streaming AI Agent Sidepanel** with multi-step tool execution, **Supervised / Autopilot** safety controls, **`.env` Secret Redaction**, and consolidated Dependabot updates across Go and NPM.
 
 ---
 
@@ -15,13 +15,18 @@ Termlet **v0.11.0** introduces a built-in **Model Context Protocol (MCP) Server*
 - **1-Click Setup in Settings**:
   - Toggle the MCP server, configure port/token, and copy ready-to-paste configs for Claude Code (HTTP / stdio) and Codex (`config.toml`).
 
-#### ✨ VS Code-Style AI Assistant Sidepanel (`Ctrl+Shift+L`)
-- **Multi-Provider & Any-Model Selector**:
-  - Switch seamlessly between **OpenAI** (`gpt-4.1`, `gpt-4o`, `o3-mini`, `o4-mini`), **Anthropic** (`claude-sonnet-4`, `claude-3-7-sonnet`, `claude-3-5-haiku`), **Google Gemini** (`gemini-2.5-flash`, `gemini-2.5-pro`), **Ollama (Local)**, or **any Custom OpenAI-compatible endpoint & model ID**.
-  - Live **Refresh Models** discovery and Go-proxied LLM requests (zero CORS issues).
-- **Server-Aware & Actionable**:
-  - Attach active SSH server context and open remote file context with toggleable chips.
-  - 1-click **Run** button on suggested bash code blocks to execute commands directly in your active SSH terminal.
+#### ✨ Kiro-Style Streaming AI Agent Sidepanel (`Ctrl+Shift+L`)
+- **Real SSE Streaming & Autonomous Tool Execution**:
+  - Live token-by-token streaming across **OpenAI**, **Anthropic Claude**, **Google Gemini** (with full `thoughtSignature` multi-turn support), **Ollama (Local)**, and **Custom OpenAI-compatible** endpoints.
+  - Collapsible **`Thought complete`** reasoning accordions, live **`Running tool`** spinner cards, expandable tool call outputs, and a **`Working | Cancel`** status bar.
+- **Supervised & Autopilot Safety Modes**:
+  - In **Supervised** mode (default), mutating tools (`exec_command`, `write_remote_file`) pause for an inline **Allow / Deny** confirmation while read-only tools run automatically.
+- **Persistent Chat Threads & Settings Management**:
+  - Save and switch between multiple AI chat threads via the **History** menu.
+  - Configure default providers, models, API keys, and custom base URLs directly in **Settings &rarr; AI Assistant Provider & Keys** with live sidepanel sync.
+
+#### 🛡️ `.env` & Secret Redaction
+- Automatically masks variable values (`KEY=[REDACTED]`) while keeping variable names visible whenever `.env` files are read via AI/MCP tools, attached from the editor, or dumped via `cat .env` / `printenv`.
 
 #### 📦 Core Dependency Updates (Dependabot)
 - **Go Backend**:

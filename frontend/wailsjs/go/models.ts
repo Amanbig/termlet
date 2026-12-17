@@ -22,6 +22,7 @@ export namespace ai {
 	    system?: string;
 	    messages: ChatMessage[];
 	    enable_tools: boolean;
+	    require_tool_approval: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AgentRequest(source);
@@ -36,6 +37,7 @@ export namespace ai {
 	        this.system = source["system"];
 	        this.messages = this.convertValues(source["messages"], ChatMessage);
 	        this.enable_tools = source["enable_tools"];
+	        this.require_tool_approval = source["require_tool_approval"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

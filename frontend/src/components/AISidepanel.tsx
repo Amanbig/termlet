@@ -21,6 +21,9 @@ import {
   Wrench,
   Bot,
   AlertCircle,
+  History,
+  ShieldCheck,
+  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -28,6 +31,7 @@ import {
   SaveAIConfig,
   StartAIAgentStream,
   CancelAIAgentStream,
+  ResolveAIToolApproval,
   FetchAIModels,
   GetMCPStatus,
 } from '../../wailsjs/go/main/App';
@@ -58,8 +62,17 @@ interface ToolCallItem {
   args: string;
   output?: string;
   isError?: boolean;
-  status: 'running' | 'done';
+  status: 'awaiting_approval' | 'running' | 'done';
 }
+
+interface ChatThread {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: UIMessage[];
+}
+
+const THREADS_STORAGE_KEY = 'termlet_ai_threads_v1';
 
 interface UIMessage {
   id: string;
@@ -184,15 +197,56 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
   const [customModelMode, setCustomModelMode] = useState(false);
   const [isFetchingModels, setIsFetchingModels] = useState(false);
 
+  const [threads, setThreads] = useState<ChatThread[]>(() => {
+    try {
+      const raw = localStorage.getItem(THREADS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+  const [activeThreadId, setActiveThreadId] = useState<string>(() => `thread-${Date.now()}`);
+  const [showHistory, setShowHistory] = useState(false);
+
   const [messages, setMessages] = useState<UIMessage[]>([]);
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [enableAgentTools, setEnableAgentTools] = useState(true);
+  const [requireApproval, setRequireApproval] = useState(true);
   const [includeServerCtx, setIncludeServerCtx] = useState(true);
   const [includeFileCtx, setIncludeFileCtx] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedThoughts, setExpandedThoughts] = useState<Record<string, boolean>>({});
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
+
+  // Persist current thread messages into localStorage
+  useEffect(() => {
+    if (messages.length === 0) return;
+    const firstUser = messages.find((m) => m.role === 'user');
+    const title = (firstUser?.content || 'New Chat').slice(0, 48);
+    const cleanMessages = messages.map((m) => ({
+      ...m,
+      isStreaming: false,
+    }));
+
+    setThreads((prev) => {
+      const idx = prev.findIndex((t) => t.id === activeThreadId);
+      const updated: ChatThread = {
+        id: activeThreadId,
+        title,
+        updatedAt: Date.now(),
+        messages: cleanMessages,
+      };
+      const next = idx >= 0 ? prev.map((t, i) => (i === idx ? updated : t)) : [updated, ...prev];
+      const capped = next.slice(0, 25);
+      try {
+        localStorage.setItem(THREADS_STORAGE_KEY, JSON.stringify(capped));
+      } catch {}
+      return capped;
+    });
+  }, [messages, activeThreadId]);
 
   const activeStreamIdRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -414,7 +468,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
             m.id === assistantMsgId ? { ...m, content: m.content + ev.delta } : m
           )
         );
-      } else if (ev.type === 'tool_start') {
+      } else if (ev.type === 'tool_approval_required') {
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantMsgId
@@ -426,12 +480,39 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                       id: ev.tool_id || `t-${Date.now()}`,
                       name: ev.tool_name || 'tool',
                       args: ev.tool_args || '',
-                      status: 'running',
+                      status: 'awaiting_approval',
                     },
                   ],
                 }
               : m
           )
+        );
+      } else if (ev.type === 'tool_start') {
+        setMessages((prev) =>
+          prev.map((m) => {
+            if (m.id !== assistantMsgId) return m;
+            const existing = (m.tools || []).find((t) => t.id === ev.tool_id);
+            if (existing) {
+              return {
+                ...m,
+                tools: (m.tools || []).map((t) =>
+                  t.id === ev.tool_id ? { ...t, status: 'running' } : t
+                ),
+              };
+            }
+            return {
+              ...m,
+              tools: [
+                ...(m.tools || []),
+                {
+                  id: ev.tool_id || `t-${Date.now()}`,
+                  name: ev.tool_name || 'tool',
+                  args: ev.tool_args || '',
+                  status: 'running',
+                },
+              ],
+            };
+          })
         );
       } else if (ev.type === 'tool_result') {
         setMessages((prev) =>
@@ -496,6 +577,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
           system: buildSystemPrompt(),
           messages: historyForModel,
           enable_tools: enableAgentTools && !!currentSession,
+          require_tool_approval: requireApproval,
         })
       );
     } catch (err) {
@@ -567,9 +649,68 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
         </div>
 
         <div className="flex items-center gap-0.5 shrink-0">
+          <div className="relative">
+            <button
+              onClick={() => setShowHistory((v) => !v)}
+              className={`p-1 rounded hover:bg-zinc-800 cursor-pointer ${
+                showHistory ? 'text-blue-400 bg-zinc-800' : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+              title="Chat History"
+            >
+              <History className="w-3.5 h-3.5" />
+            </button>
+            {showHistory && (
+              <div className="absolute right-0 top-full mt-1 w-64 max-h-72 overflow-y-auto bg-[#1c1c22] border border-zinc-700/80 rounded-lg shadow-2xl p-1.5 z-50 space-y-0.5">
+                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Recent Chats ({threads.length})
+                </div>
+                {threads.length === 0 ? (
+                  <div className="px-2 py-3 text-center text-[11px] text-zinc-500">
+                    No saved chat history yet.
+                  </div>
+                ) : (
+                  threads.map((th) => (
+                    <div
+                      key={th.id}
+                      onClick={() => {
+                        handleCancelStream();
+                        setActiveThreadId(th.id);
+                        setMessages(th.messages || []);
+                        setShowHistory(false);
+                      }}
+                      className={`group flex items-center justify-between gap-2 px-2 py-1.5 rounded text-xs cursor-pointer ${
+                        th.id === activeThreadId
+                          ? 'bg-zinc-800 text-zinc-100 font-medium'
+                          : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'
+                      }`}
+                    >
+                      <span className="truncate flex-1">{th.title}</span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setThreads((prev) => {
+                            const next = prev.filter((x) => x.id !== th.id);
+                            try {
+                              localStorage.setItem(THREADS_STORAGE_KEY, JSON.stringify(next));
+                            } catch {}
+                            return next;
+                          });
+                        }}
+                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-zinc-700 text-zinc-400 hover:text-rose-400 cursor-pointer"
+                        title="Delete thread"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
           <button
             onClick={() => {
               handleCancelStream();
+              setActiveThreadId(`thread-${Date.now()}`);
               setMessages([]);
             }}
             className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 cursor-pointer"
@@ -734,6 +875,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
               );
             }
 
+            const pendingApprovalTools = (msg.tools || []).filter((t) => t.status === 'awaiting_approval');
             const runningTools = (msg.tools || []).filter((t) => t.status === 'running');
             const doneTools = (msg.tools || []).filter((t) => t.status === 'done');
             const isThoughtOpen = !!expandedThoughts[msg.id];
@@ -825,6 +967,70 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                         ))}
                       </div>
                     )}
+                  </div>
+                )}
+
+                {/* Supervised Mode Tool Approval Prompt */}
+                {pendingApprovalTools.length > 0 && (
+                  <div className="space-y-1.5">
+                    {pendingApprovalTools.map((tc) => (
+                      <div
+                        key={tc.id}
+                        className="rounded-lg border border-amber-500/40 bg-amber-500/[0.07] p-2.5 space-y-2"
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-mono">
+                          <span className="flex items-center gap-1.5 font-semibold text-amber-300">
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>Approve {tc.name}?</span>
+                          </span>
+                        </div>
+                        <div className="bg-zinc-950/90 border border-zinc-800 rounded px-2.5 py-1.5 font-mono text-[11px] text-zinc-200 break-all">
+                          {formatToolSummary(tc.name, tc.args)}
+                        </div>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => {
+                              ResolveAIToolApproval(tc.id, false).catch(() => {});
+                              setMessages((prev) =>
+                                prev.map((m) =>
+                                  m.id === msg.id
+                                    ? {
+                                        ...m,
+                                        tools: (m.tools || []).map((t) =>
+                                          t.id === tc.id ? { ...t, status: 'done', isError: true, output: 'Denied by user' } : t
+                                        ),
+                                      }
+                                    : m
+                                )
+                              );
+                            }}
+                            className="px-2.5 py-1 rounded border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-[11px] font-medium cursor-pointer"
+                          >
+                            Deny
+                          </button>
+                          <button
+                            onClick={() => {
+                              ResolveAIToolApproval(tc.id, true).catch(() => {});
+                              setMessages((prev) =>
+                                prev.map((m) =>
+                                  m.id === msg.id
+                                    ? {
+                                        ...m,
+                                        tools: (m.tools || []).map((t) =>
+                                          t.id === tc.id ? { ...t, status: 'running' } : t
+                                        ),
+                                      }
+                                    : m
+                                )
+                              );
+                            }}
+                            className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-medium cursor-pointer"
+                          >
+                            Allow
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
 
@@ -1001,22 +1207,43 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
               )}
             </div>
 
-            <button
-              onClick={() => setEnableAgentTools((v) => !v)}
-              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer shrink-0 transition-colors ${
-                enableAgentTools
-                  ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-              title={
-                enableAgentTools
-                  ? 'Agent Mode: AI can run SSH & SFTP tools autonomously'
-                  : 'Chat Mode: No automatic tool execution'
-              }
-            >
-              <Wrench className="w-2.5 h-2.5" />
-              <span>{enableAgentTools ? 'Agent' : 'Chat'}</span>
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              {enableAgentTools && (
+                <button
+                  onClick={() => setRequireApproval((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
+                    requireApproval
+                      ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                  title={
+                    requireApproval
+                      ? 'Supervised: Asks before running exec_command or write_remote_file'
+                      : 'Autopilot: Runs all tools automatically'
+                  }
+                >
+                  <ShieldCheck className="w-2.5 h-2.5" />
+                  <span>{requireApproval ? 'Supervised' : 'Autopilot'}</span>
+                </button>
+              )}
+
+              <button
+                onClick={() => setEnableAgentTools((v) => !v)}
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer shrink-0 transition-colors ${
+                  enableAgentTools
+                    ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+                title={
+                  enableAgentTools
+                    ? 'Agent Mode: AI can run SSH & SFTP tools'
+                    : 'Chat Mode: No automatic tool execution'
+                }
+              >
+                <Wrench className="w-2.5 h-2.5" />
+                <span>{enableAgentTools ? 'Agent' : 'Chat'}</span>
+              </button>
+            </div>
           </div>
         </div>
 

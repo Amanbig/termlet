@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"termlet/internal/ai"
 	"termlet/internal/connections"
 	"termlet/internal/diagnostics"
 	"termlet/internal/storage"
@@ -643,6 +644,9 @@ func (s *Server) executeTool(ctx context.Context, name string, args map[string]i
 		fc, err := sftpCl.ReadFile(path, 2*1024*1024)
 		if err != nil {
 			return textResult("failed to read file: "+err.Error(), true)
+		}
+		if ai.IsEnvFile(path) {
+			fc.Content = ai.RedactEnvContent(fc.Content)
 		}
 		return jsonResult(fc)
 

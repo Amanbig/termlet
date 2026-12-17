@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -99,5 +100,24 @@ func TestGeminiRawPartPreservesThoughtSignature(t *testing.T) {
 	}
 	if !bytes.Contains(out, []byte(`"thoughtSignature":"sig123abc"`)) {
 		t.Fatalf("expected thoughtSignature to be preserved, got %s", string(out))
+	}
+}
+
+func TestRedactEnvContent(t *testing.T) {
+	if !IsEnvFile("/app/.env") || !IsEnvFile("/app/.env.production") || !IsEnvFile("prod.env") {
+		t.Fatalf("expected .env files to be detected")
+	}
+	if IsEnvFile("/app/.env.example") || IsEnvFile("/app/config.yaml") {
+		t.Fatalf("did not expect .env.example or config.yaml to be redacted")
+	}
+
+	raw := "# Database config\nDB_HOST=10.0.0.5\nexport API_SECRET=\"super-secret-value\"\nEMPTY_VAR=\n"
+	redacted := RedactEnvContent(raw)
+
+	if strings.Contains(redacted, "10.0.0.5") || strings.Contains(redacted, "super-secret-value") {
+		t.Fatalf("secret values leaked in redacted output:\n%s", redacted)
+	}
+	if !strings.Contains(redacted, "DB_HOST=[REDACTED]") || !strings.Contains(redacted, "export API_SECRET=[REDACTED]") || !strings.Contains(redacted, "EMPTY_VAR=") {
+		t.Fatalf("expected keys and empty vars preserved, got:\n%s", redacted)
 	}
 }

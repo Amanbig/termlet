@@ -210,6 +210,9 @@ func executeServerTool(ctx context.Context, sess *connections.Session, name stri
 		if err != nil {
 			return "read_remote_file error: " + err.Error(), true
 		}
+		if IsEnvFile(p) {
+			return RedactEnvContent(fc.Content), false
+		}
 		return fc.Content, false
 
 	case "write_remote_file":

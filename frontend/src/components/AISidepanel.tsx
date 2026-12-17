@@ -325,8 +325,28 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
       );
     }
     if (includeFileCtx && activeFile && !activeFile.is_dir) {
-      const snippet = (activeFile.content || '').slice(0, 6000);
-      parts.push(`Open Remote File: ${activeFile.path}\n\`\`\`\n${snippet}\n\`\`\``);
+      let fileContent = (activeFile.content || '').slice(0, 6000);
+      const lowerName = activeFile.name.toLowerCase();
+      const isEnv =
+        lowerName !== '.env.example' &&
+        lowerName !== '.env.sample' &&
+        lowerName !== '.env.template' &&
+        (lowerName === '.env' || lowerName.startsWith('.env.') || lowerName.endsWith('.env'));
+      if (isEnv) {
+        fileContent = fileContent
+          .split(/\r?\n/)
+          .map((line) => {
+            const trimmed = line.trim();
+            if (!trimmed || trimmed.startsWith('#')) return line;
+            const eqIdx = line.indexOf('=');
+            if (eqIdx <= 0) return line;
+            const val = line.slice(eqIdx + 1).trim();
+            if (!val || val === '""' || val === "''") return `${line.slice(0, eqIdx)}=`;
+            return `${line.slice(0, eqIdx)}=[REDACTED]`;
+          })
+          .join('\n');
+      }
+      parts.push(`Open Remote File: ${activeFile.path}\n\`\`\`\n${fileContent}\n\`\`\``);
     }
     return parts.join('\n\n');
   };

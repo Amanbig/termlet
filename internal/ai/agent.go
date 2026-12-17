@@ -749,7 +749,7 @@ func streamGeminiAgent(ctx context.Context, req AgentRequest, model string, sess
 			Args map[string]interface{}
 		}
 		var calls []pendingCall
-		var modelParts []map[string]interface{}
+		var modelParts []json.RawMessage
 
 		scanner := bufio.NewScanner(resp.Body)
 		scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
@@ -763,37 +763,36 @@ func streamGeminiAgent(ctx context.Context, req AgentRequest, model string, sess
 			var chunk struct {
 				Candidates []struct {
 					Content struct {
-						Parts []struct {
-							Thought      bool   `json:"thought"`
-							Text         string `json:"text"`
-							FunctionCall *struct {
-								Name string                 `json:"name"`
-								Args map[string]interface{} `json:"args"`
-							} `json:"functionCall"`
-						} `json:"parts"`
+						Parts []json.RawMessage `json:"parts"`
 					} `json:"content"`
 				} `json:"candidates"`
 			}
 			if err := json.Unmarshal([]byte(data), &chunk); err != nil || len(chunk.Candidates) == 0 {
 				continue
 			}
-			for _, p := range chunk.Candidates[0].Content.Parts {
+			for _, rawPart := range chunk.Candidates[0].Content.Parts {
+				var p struct {
+					Thought      bool   `json:"thought"`
+					Text         string `json:"text"`
+					FunctionCall *struct {
+						Name string                 `json:"name"`
+						Args map[string]interface{} `json:"args"`
+					} `json:"functionCall"`
+				}
+				if err := json.Unmarshal(rawPart, &p); err != nil {
+					continue
+				}
+				// Preserve exact raw part (including thoughtSignature / thought flags) for Gemini multi-turn tool calls.
+				modelParts = append(modelParts, rawPart)
 				if p.Text != "" {
 					if p.Thought {
 						emit(StreamEvent{Type: "thought_delta", Delta: p.Text})
 					} else {
 						emit(StreamEvent{Type: "text_delta", Delta: p.Text})
 					}
-					modelParts = append(modelParts, map[string]interface{}{"text": p.Text})
 				}
 				if p.FunctionCall != nil {
 					calls = append(calls, pendingCall{Name: p.FunctionCall.Name, Args: p.FunctionCall.Args})
-					modelParts = append(modelParts, map[string]interface{}{
-						"functionCall": map[string]interface{}{
-							"name": p.FunctionCall.Name,
-							"args": p.FunctionCall.Args,
-						},
-					})
 				}
 			}
 		}

@@ -711,10 +711,135 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           )}
 
-          {/* --- 3.5 MCP SERVER & AI AGENTS SECTION --- */}
+          {/* --- 3.5 AI ASSISTANT & MCP SERVER SECTION --- */}
           {showMCP && aiCfg && (
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-2 border-b border-zinc-200 dark:border-zinc-800">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-blue-500" />
+                  <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                    AI Assistant Provider &amp; Keys
+                  </h2>
+                </div>
+              </div>
+
+              <div className="p-5 rounded-lg bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800/80 shadow-xs space-y-4">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  Configure your default AI provider, model, API keys, and custom base URLs (e.g. Ollama, OpenRouter, or vLLM) for the AI Agent sidepanel. Credentials are stored locally with <code>0600</code> permissions.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">Active Provider</Label>
+                    <select
+                      value={aiCfg.provider}
+                      onChange={(e) => {
+                        const provider = e.target.value;
+                        const defaultModels: Record<string, string> = {
+                          openai: 'gpt-4.1',
+                          anthropic: 'claude-sonnet-4-20250514',
+                          gemini: 'gemini-2.5-flash',
+                          ollama: 'llama3.2',
+                          custom: 'gpt-4.1',
+                        };
+                        const defaultUrls: Record<string, string> = {
+                          ollama: 'http://127.0.0.1:11434/v1',
+                        };
+                        setAiCfg(
+                          ai.Config.createFrom({
+                            ...aiCfg,
+                            provider,
+                            model: defaultModels[provider] || aiCfg.model,
+                            base_url: defaultUrls[provider] || (provider === 'custom' ? aiCfg.base_url : ''),
+                          })
+                        );
+                      }}
+                      className="w-full h-8 mt-1 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 px-2.5 text-xs outline-none"
+                    >
+                      <option value="openai">OpenAI</option>
+                      <option value="anthropic">Anthropic Claude</option>
+                      <option value="gemini">Google Gemini</option>
+                      <option value="ollama">Ollama (Local)</option>
+                      <option value="custom">Custom (OpenAI-compatible)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">Default Model</Label>
+                    <Input
+                      type="text"
+                      value={aiCfg.model || ''}
+                      onChange={(e) => setAiCfg(ai.Config.createFrom({ ...aiCfg, model: e.target.value }))}
+                      placeholder="e.g. gpt-4.1, gemini-2.5-flash"
+                      className="h-8 mt-1 text-xs font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">Base URL (Ollama / Custom)</Label>
+                    <Input
+                      type="text"
+                      value={aiCfg.base_url || ''}
+                      onChange={(e) => setAiCfg(ai.Config.createFrom({ ...aiCfg, base_url: e.target.value }))}
+                      placeholder={
+                        aiCfg.provider === 'ollama'
+                          ? 'http://127.0.0.1:11434/v1'
+                          : 'https://api.openai.com/v1'
+                      }
+                      className="h-8 mt-1 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  {(
+                    [
+                      { id: 'openai', label: 'OpenAI API Key', placeholder: 'sk-...' },
+                      { id: 'anthropic', label: 'Anthropic API Key', placeholder: 'sk-ant-...' },
+                      { id: 'gemini', label: 'Google Gemini API Key', placeholder: 'AIza...' },
+                      { id: 'custom', label: 'Custom Endpoint API Key', placeholder: 'Bearer token / key' },
+                    ] as const
+                  ).map((k) => (
+                    <div key={k.id}>
+                      <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">{k.label}</Label>
+                      <Input
+                        type="password"
+                        value={aiCfg.api_keys?.[k.id] || ''}
+                        onChange={(e) => {
+                          const nextKeys = { ...(aiCfg.api_keys || {}), [k.id]: e.target.value };
+                          setAiCfg(ai.Config.createFrom({ ...aiCfg, api_keys: nextKeys }));
+                        }}
+                        placeholder={k.placeholder}
+                        className="h-8 mt-1 text-xs font-mono"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex justify-end pt-1">
+                  <Button
+                    size="sm"
+                    disabled={isSavingMcp}
+                    onClick={async () => {
+                      setIsSavingMcp(true);
+                      try {
+                        await SaveAIConfig(aiCfg);
+                        window.dispatchEvent(new CustomEvent('termlet:ai-config-updated'));
+                        toast.success('AI provider settings saved');
+                      } catch (err) {
+                        toast.error(`Failed: ${err}`);
+                      } finally {
+                        setIsSavingMcp(false);
+                      }
+                    }}
+                    className="h-8 px-3 bg-blue-600 hover:bg-blue-500 text-white text-xs cursor-pointer"
+                  >
+                    Save AI Settings
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pb-2 pt-2 border-b border-zinc-200 dark:border-zinc-800">
                 <div className="flex items-center gap-2">
                   <Plug className="w-4 h-4 text-emerald-500" />
                   <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">

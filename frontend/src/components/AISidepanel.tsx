@@ -198,19 +198,24 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
-    GetAIConfig()
-      .then((loaded) => {
-        setConfig(loaded);
-        const preset = PROVIDER_PRESETS[loaded.provider] || PROVIDER_PRESETS.openai;
-        setAvailableModels(preset.models);
-        if (loaded.model && !preset.models.includes(loaded.model)) {
-          setCustomModelMode(true);
-        }
-      })
-      .catch(() => {});
+    const loadCfg = () => {
+      GetAIConfig()
+        .then((loaded) => {
+          setConfig(loaded);
+          const preset = PROVIDER_PRESETS[loaded.provider] || PROVIDER_PRESETS.openai;
+          setAvailableModels(preset.models);
+          setCustomModelMode(Boolean(loaded.model && !preset.models.includes(loaded.model)));
+        })
+        .catch(() => {});
 
-    GetMCPStatus().then(setMcpStatus).catch(() => {});
+      GetMCPStatus().then(setMcpStatus).catch(() => {});
+    };
+
+    if (isOpen) {
+      loadCfg();
+    }
+    window.addEventListener('termlet:ai-config-updated', loadCfg);
+    return () => window.removeEventListener('termlet:ai-config-updated', loadCfg);
   }, [isOpen]);
 
   useEffect(() => {
@@ -553,11 +558,15 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
             <Plus className="w-3.5 h-3.5" />
           </button>
           <button
-            onClick={() => setShowConfigDrawer((v) => !v)}
-            className={`p-1 rounded hover:bg-zinc-800 cursor-pointer ${
-              showConfigDrawer ? 'text-blue-400 bg-zinc-800' : 'text-zinc-400 hover:text-zinc-100'
-            }`}
-            title="Provider & API Key Settings"
+            onClick={() => {
+              if (onOpenMCPSettings) {
+                onOpenMCPSettings();
+              } else {
+                setShowConfigDrawer((v) => !v);
+              }
+            }}
+            className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 cursor-pointer"
+            title="Open AI Provider, Keys & MCP Settings"
           >
             <Settings2 className="w-3.5 h-3.5" />
           </button>

@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -85,5 +86,18 @@ func TestRunAgentStreamOpenAISSE(t *testing.T) {
 	}
 	if events[0].Type != "thought_delta" || events[1].Type != "text_delta" || events[len(events)-1].Type != "done" {
 		t.Fatalf("unexpected event sequence: %+v", events)
+	}
+}
+
+func TestGeminiRawPartPreservesThoughtSignature(t *testing.T) {
+	raw := `{"functionCall":{"name":"exec_command","args":{"command":"ls"}},"thoughtSignature":"sig123abc"}`
+	var parts []json.RawMessage
+	parts = append(parts, json.RawMessage(raw))
+	out, err := json.Marshal(map[string]interface{}{"role": "model", "parts": parts})
+	if err != nil {
+		t.Fatalf("marshal failed: %v", err)
+	}
+	if !bytes.Contains(out, []byte(`"thoughtSignature":"sig123abc"`)) {
+		t.Fatalf("expected thoughtSignature to be preserved, got %s", string(out))
 	}
 }

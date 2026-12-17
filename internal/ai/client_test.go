@@ -59,3 +59,31 @@ func TestConfigStoreRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected loaded config: %+v", loaded)
 	}
 }
+
+func TestRunAgentStreamOpenAISSE(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Checking host\"}}]}\n\n"))
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"All systems nominal.\"}}]}\n\n"))
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	defer srv.Close()
+
+	var events []StreamEvent
+	RunAgentStream(context.Background(), AgentRequest{
+		Provider: "custom",
+		Model:    "gpt-4.1",
+		APIKey:   "k",
+		BaseURL:  srv.URL,
+		Messages: []ChatMessage{{Role: "user", Content: "status?"}},
+	}, nil, func(ev StreamEvent) {
+		events = append(events, ev)
+	})
+
+	if len(events) < 3 {
+		t.Fatalf("expected at least 3 stream events, got %+v", events)
+	}
+	if events[0].Type != "thought_delta" || events[1].Type != "text_delta" || events[len(events)-1].Type != "done" {
+		t.Fatalf("unexpected event sequence: %+v", events)
+	}
+}

@@ -10,6 +10,8 @@ import {connections} from '../models';
 import {transfer} from '../models';
 import {sftpclient} from '../models';
 
+export function CancelAIAgentStream(arg1:string):Promise<void>;
+
 export function CancelRemoteCommand(arg1:string,arg2:string):Promise<void>;
 
 export function CancelTransfer(arg1:string):Promise<void>;
@@ -151,6 +153,8 @@ export function SendAIChat(arg1:ai.ChatRequest):Promise<ai.ChatResponse>;
 export function SendTerminalInput(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function SetRemoteCwd(arg1:string,arg2:string,arg3:string):Promise<void>;
+
+export function StartAIAgentStream(arg1:string,arg2:string,arg3:ai.AgentRequest):Promise<void>;
 
 export function StartDynamicPortForward(arg1:string,arg2:number,arg3:string):Promise<tunnel.TunnelInfo>;
 

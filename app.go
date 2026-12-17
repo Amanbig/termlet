@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"termlet/internal/ai"
 	"termlet/internal/connections"
 	"termlet/internal/diagnostics"
@@ -49,6 +50,8 @@ type App struct {
 	snippetStore     *storage.SnippetStorage
 	mcpServer        *mcp.Server
 	aiConfigStore    *ai.ConfigStore
+	aiStreamsMu      sync.Mutex
+	aiStreams        map[string]context.CancelFunc
 }
 
 // ConnectResponse wraps the outcome of a Connect request.
@@ -98,6 +101,7 @@ func NewApp(initialProfileID string) *App {
 		snippetStore:     snippetStore,
 		mcpServer:        mcpSrv,
 		aiConfigStore:    aiConfigStore,
+		aiStreams:        make(map[string]context.CancelFunc),
 	}
 
 	app.transferMgr = transfer.NewManager(func(eventName string, data ...interface{}) {
@@ -1487,5 +1491,76 @@ func (a *App) StartMCPServer(port int, authToken string) error {
 func (a *App) StopMCPServer() {
 	if a.mcpServer != nil {
 		a.mcpServer.Stop()
+	}
+}
+
+// StartAIAgentStream starts a streaming, tool-calling AI agent turn and emits events on `ai:stream:<streamID>`.
+func (a *App) StartAIAgentStream(streamID string, sessionID string, req ai.AgentRequest) error {
+	if streamID == "" {
+		return fmt.Errorf("streamID is required")
+	}
+
+	if strings.TrimSpace(req.APIKey) == "" && a.aiConfigStore != nil {
+		if cfg, err := a.aiConfigStore.Load(); err == nil {
+			if k, ok := cfg.APIKeys[strings.ToLower(req.Provider)]; ok {
+				req.APIKey = k
+			}
+			if strings.TrimSpace(req.BaseURL) == "" {
+				req.BaseURL = cfg.BaseURL
+			}
+		}
+	}
+
+	var sess *connections.Session
+	if strings.TrimSpace(sessionID) != "" && a.connMgr != nil {
+		if s, err := a.connMgr.GetSession(sessionID); err == nil {
+			sess = s
+		}
+	}
+
+	parentCtx := a.ctx
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+	streamCtx, cancel := context.WithCancel(parentCtx)
+
+	a.aiStreamsMu.Lock()
+	if a.aiStreams == nil {
+		a.aiStreams = make(map[string]context.CancelFunc)
+	}
+	if prevCancel, exists := a.aiStreams[streamID]; exists {
+		prevCancel()
+	}
+	a.aiStreams[streamID] = cancel
+	a.aiStreamsMu.Unlock()
+
+	eventName := "ai:stream:" + streamID
+	go func() {
+		defer func() {
+			cancel()
+			a.aiStreamsMu.Lock()
+			delete(a.aiStreams, streamID)
+			a.aiStreamsMu.Unlock()
+		}()
+		ai.RunAgentStream(streamCtx, req, sess, func(ev ai.StreamEvent) {
+			if a.ctx != nil {
+				wailsRuntime.EventsEmit(a.ctx, eventName, ev)
+			}
+		})
+	}()
+
+	return nil
+}
+
+// CancelAIAgentStream cancels an in-progress streaming AI agent turn.
+func (a *App) CancelAIAgentStream(streamID string) {
+	a.aiStreamsMu.Lock()
+	cancel, ok := a.aiStreams[streamID]
+	if ok {
+		delete(a.aiStreams, streamID)
+	}
+	a.aiStreamsMu.Unlock()
+	if ok && cancel != nil {
+		cancel()
 	}
 }

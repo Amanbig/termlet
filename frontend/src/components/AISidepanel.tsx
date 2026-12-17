@@ -26,6 +26,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { marked } from 'marked';
 import {
   GetAIConfig,
   SaveAIConfig,
@@ -148,6 +149,15 @@ function parseMessageSegments(content: string): Array<{ type: 'text' | 'code'; l
     segments.push({ type: 'text', text: content.slice(lastIndex) });
   }
   return segments;
+}
+
+function renderSafeMarkdown(text: string): string {
+  const escaped = text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  try {
+    return marked.parse(escaped, { gfm: true, breaks: true }) as string;
+  } catch {
+    return escaped;
+  }
 }
 
 function formatToolSummary(name: string, rawArgs: string): string {
@@ -1062,10 +1072,14 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
 
                 {/* Streamed Assistant Response Content */}
                 {msg.content && (
-                  <div className="text-zinc-200 leading-relaxed whitespace-pre-wrap break-words space-y-2">
+                  <div className="text-zinc-200 leading-relaxed break-words space-y-2">
                     {parseMessageSegments(msg.content).map((seg, idx) =>
                       seg.type === 'text' ? (
-                        <span key={idx}>{seg.text}</span>
+                        <div
+                          key={idx}
+                          className="space-y-1.5 [&_strong]:text-zinc-100 [&_strong]:font-semibold [&_em]:italic [&_code]:bg-zinc-800/80 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:font-mono [&_code]:text-[11px] [&_code]:text-emerald-300 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_p]:my-1 [&_h1]:text-sm [&_h1]:font-bold [&_h1]:text-zinc-100 [&_h2]:text-[13px] [&_h2]:font-bold [&_h2]:text-zinc-100 [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:text-zinc-100 [&_a]:text-blue-400 [&_a]:underline [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-zinc-700 [&_th]:px-2 [&_th]:py-1 [&_th]:bg-zinc-800/60 [&_th]:text-left [&_td]:border [&_td]:border-zinc-800 [&_td]:px-2 [&_td]:py-1"
+                          dangerouslySetInnerHTML={{ __html: renderSafeMarkdown(seg.text) }}
+                        />
                       ) : (
                         <div
                           key={idx}

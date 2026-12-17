@@ -10,7 +10,8 @@ For the active release currently being compiled or deployed, refer to the root [
 
 | Version | Release Date / Milestone | Highlights | Release Notes |
 | :--- | :--- | :--- | :---: |
-| **v0.11.0** | *Current* | Built-in MCP Server (HTTP & `termlet mcp` stdio) for Claude Code/Codex, VS Code-style AI Sidepanel with multi-provider model selector, and Go/NPM Dependabot updates | [v0.11.0.md](v0.11.0.md) |
+| **v0.11.1** | *Current* | Light & Dark theme support for AI Sidepanel, README MCP Server docs, and refreshed workspace screenshot | [v0.11.1.md](v0.11.1.md) |
+| **v0.11.0** | Minor Release | Built-in MCP Server (HTTP & `termlet mcp` stdio) for Claude Code/Codex, Kiro-style streaming AI Agent Sidepanel with Supervised/Autopilot approval, `.env` redaction, and Go/NPM Dependabot updates | [v0.11.0.md](v0.11.0.md) |
 | **v0.10.5** | Minor Release | Live Remote Log Tailer (`tail -F` with regex & severity filtering), Snapcraft exact-tag version fix, and Go/NPM Dependabot updates (`pkg/sftp`, `vite`, `shadcn`, CodeMirror, `lucide-react`, `marked`) | [v0.10.5.md](v0.10.5.md) |
 | **v0.10.4** | Patch Release | Maintenance and security release updating `marked` (18.2.1) and `lucide-react` (1.78.0) via Dependabot, alongside build stability improvements | [v0.10.4.md](v0.10.4.md) |
 | **v0.10.3** | Minor Release | Remote Reverse Port Forwarding (`ssh -R`), Terminal Split Panes, Session Recording (`.cast`/`.txt`/`.html`), Server Diagnostics & Network Toolkit, SFTP Directory Sync, and VS Code Terminal with resizable tabs | [v0.10.3.md](v0.10.3.md) |

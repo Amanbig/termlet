@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -16,13 +18,77 @@ import (
 
 // Config stores AI provider settings, API keys, and MCP server configuration.
 type Config struct {
-	Provider   string            `json:"provider"` // openai | anthropic | gemini | ollama | custom
+	Provider   string            `json:"provider"`
 	Model      string            `json:"model"`
 	BaseURL    string            `json:"base_url,omitempty"`
 	APIKeys    map[string]string `json:"api_keys,omitempty"`
 	MCPEnabled bool              `json:"mcp_enabled"`
 	MCPPort    int               `json:"mcp_port"`
 	MCPToken   string            `json:"mcp_token,omitempty"`
+}
+
+func defaultBaseURLForProvider(provider string) string {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "openai":
+		return "https://api.openai.com/v1"
+	case "anthropic":
+		return "https://api.anthropic.com"
+	case "gemini":
+		return "https://generativelanguage.googleapis.com/v1beta"
+	case "openrouter":
+		return "https://openrouter.ai/api/v1"
+	case "groq":
+		return "https://api.groq.com/openai/v1"
+	case "deepseek":
+		return "https://api.deepseek.com/v1"
+	case "mistral":
+		return "https://api.mistral.ai/v1"
+	case "xai":
+		return "https://api.x.ai/v1"
+	case "together":
+		return "https://api.together.xyz/v1"
+	case "ollama":
+		return "http://127.0.0.1:11434/v1"
+	case "lmstudio":
+		return "http://127.0.0.1:1234/v1"
+	default:
+		return ""
+	}
+}
+
+func isOpenAICompatibleProvider(provider string) bool {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "openai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "ollama", "lmstudio", "custom":
+		return true
+	default:
+		return false
+	}
+}
+
+func resolveBaseURL(provider string, baseURL string) (string, error) {
+	p := strings.ToLower(strings.TrimSpace(provider))
+	if p == "" {
+		p = "openai"
+	}
+	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if base == "" {
+		base = defaultBaseURLForProvider(p)
+	}
+	if base == "" {
+		if p == "custom" {
+			return "", fmt.Errorf("base URL is required for custom provider")
+		}
+		return "", fmt.Errorf("unsupported AI provider: %s", provider)
+	}
+	switch p {
+	case "anthropic":
+		base = strings.TrimSuffix(base, "/v1")
+	case "gemini":
+		if !strings.HasSuffix(base, "/v1beta") && !strings.HasSuffix(base, "/v1") {
+			base += "/v1beta"
+		}
+	}
+	return base, nil
 }
 
 // ChatMessage represents a single turn in the AI conversation.
@@ -146,24 +212,20 @@ func SendChat(ctx context.Context, req ChatRequest) (*ChatResponse, error) {
 
 	client := &http.Client{Timeout: 90 * time.Second}
 
+	base, err := resolveBaseURL(provider, req.BaseURL)
+	if err != nil {
+		return nil, err
+	}
+
 	switch provider {
 	case "anthropic":
-		return callAnthropic(ctx, client, req, model)
+		return callAnthropic(ctx, client, req, model, base)
 	case "gemini":
-		return callGemini(ctx, client, req, model)
-	case "ollama":
-		base := strings.TrimRight(strings.TrimSpace(req.BaseURL), "/")
-		if base == "" {
-			base = "http://127.0.0.1:11434/v1"
-		}
-		return callOpenAICompatible(ctx, client, req, model, base)
-	case "openai", "custom":
-		base := strings.TrimRight(strings.TrimSpace(req.BaseURL), "/")
-		if base == "" {
-			base = "https://api.openai.com/v1"
-		}
-		return callOpenAICompatible(ctx, client, req, model, base)
+		return callGemini(ctx, client, req, model, base)
 	default:
+		if isOpenAICompatibleProvider(provider) {
+			return callOpenAICompatible(ctx, client, req, model, base)
+		}
 		return nil, fmt.Errorf("unsupported AI provider: %s", req.Provider)
 	}
 }
@@ -238,7 +300,7 @@ func callOpenAICompatible(ctx context.Context, client *http.Client, req ChatRequ
 	}, nil
 }
 
-func callAnthropic(ctx context.Context, client *http.Client, req ChatRequest, model string) (*ChatResponse, error) {
+func callAnthropic(ctx context.Context, client *http.Client, req ChatRequest, model string, baseURL string) (*ChatResponse, error) {
 	if strings.TrimSpace(req.APIKey) == "" {
 		return nil, fmt.Errorf("Anthropic API key is required")
 	}
@@ -266,7 +328,7 @@ func callAnthropic(ctx context.Context, client *http.Client, req ChatRequest, mo
 		return nil, err
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.anthropic.com/v1/messages", bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/v1/messages", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +372,7 @@ func callAnthropic(ctx context.Context, client *http.Client, req ChatRequest, mo
 	}, nil
 }
 
-func callGemini(ctx context.Context, client *http.Client, req ChatRequest, model string) (*ChatResponse, error) {
+func callGemini(ctx context.Context, client *http.Client, req ChatRequest, model string, baseURL string) (*ChatResponse, error) {
 	if strings.TrimSpace(req.APIKey) == "" {
 		return nil, fmt.Errorf("Gemini API key is required")
 	}
@@ -341,7 +403,7 @@ func callGemini(ctx context.Context, client *http.Client, req ChatRequest, model
 		return nil, err
 	}
 
-	endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", model, strings.TrimSpace(req.APIKey))
+	endpoint := fmt.Sprintf("%s/models/%s:generateContent?key=%s", baseURL, url.PathEscape(model), url.QueryEscape(strings.TrimSpace(req.APIKey)))
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -387,49 +449,103 @@ func callGemini(ctx context.Context, client *http.Client, req ChatRequest, model
 	}, nil
 }
 
-// FetchAvailableModels queries OpenAI-compatible or Ollama /models endpoint to populate the model picker.
+// FetchAvailableModels queries the provider's live /models endpoint to populate the model picker.
 func FetchAvailableModels(ctx context.Context, provider string, apiKey string, baseURL string) ([]string, error) {
 	p := strings.ToLower(strings.TrimSpace(provider))
-	client := &http.Client{Timeout: 8 * time.Second}
-
-	var endpoint string
-	switch p {
-	case "ollama":
-		base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
-		if base == "" {
-			base = "http://127.0.0.1:11434/v1"
-		}
-		endpoint = base + "/models"
-	case "openai", "custom":
-		base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
-		if base == "" {
-			base = "https://api.openai.com/v1"
-		}
-		endpoint = base + "/models"
-	case "anthropic":
-		return []string{
-			"claude-sonnet-4-20250514",
-			"claude-3-7-sonnet-20250219",
-			"claude-3-5-haiku-20241022",
-			"claude-opus-4-20250514",
-		}, nil
-	case "gemini":
-		return []string{
-			"gemini-2.5-flash",
-			"gemini-2.5-pro",
-			"gemini-2.0-flash",
-		}, nil
-	default:
-		return nil, fmt.Errorf("unknown provider: %s", provider)
+	if p == "" {
+		p = "openai"
 	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	base, err := resolveBaseURL(p, baseURL)
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(apiKey) != "" {
-		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(apiKey))
+
+	key := strings.TrimSpace(apiKey)
+	client := &http.Client{Timeout: 10 * time.Second}
+
+	switch p {
+	case "anthropic":
+		if key == "" {
+			return nil, fmt.Errorf("Anthropic API key is required to fetch models")
+		}
+		endpoint := base + "/v1/models?limit=100"
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("x-api-key", key)
+		req.Header.Set("anthropic-version", "2023-06-01")
+		return fetchDataIDModels(client, req)
+
+	case "gemini":
+		if key == "" {
+			return nil, fmt.Errorf("Gemini API key is required to fetch models")
+		}
+		endpoint := fmt.Sprintf("%s/models?pageSize=200&key=%s", base, url.QueryEscape(key))
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Body.Close()
+
+		if resp.StatusCode >= 400 {
+			raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+			return nil, fmt.Errorf("status %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+		}
+
+		var parsed struct {
+			Models []struct {
+				Name                       string   `json:"name"`
+				SupportedGenerationMethods []string `json:"supportedGenerationMethods"`
+			} `json:"models"`
+		}
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 2*1024*1024)).Decode(&parsed); err != nil {
+			return nil, err
+		}
+		models := make([]string, 0, len(parsed.Models))
+		for _, item := range parsed.Models {
+			id := strings.TrimPrefix(strings.TrimSpace(item.Name), "models/")
+			if id == "" {
+				continue
+			}
+			if len(item.SupportedGenerationMethods) > 0 {
+				supportsChat := false
+				for _, m := range item.SupportedGenerationMethods {
+					if m == "generateContent" {
+						supportsChat = true
+						break
+					}
+				}
+				if !supportsChat {
+					continue
+				}
+			}
+			models = append(models, id)
+		}
+		sort.Strings(models)
+		return models, nil
+
+	default:
+		if !isOpenAICompatibleProvider(p) {
+			return nil, fmt.Errorf("unknown provider: %s", provider)
+		}
+		endpoint := base + "/models"
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return nil, err
+		}
+		if key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+		return fetchDataIDModels(client, req)
 	}
+}
+
+func fetchDataIDModels(client *http.Client, req *http.Request) ([]string, error) {
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -437,7 +553,8 @@ func FetchAvailableModels(ctx context.Context, provider string, apiKey string, b
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("status %d", resp.StatusCode)
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return nil, fmt.Errorf("status %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
 	}
 
 	var parsed struct {
@@ -445,14 +562,16 @@ func FetchAvailableModels(ctx context.Context, provider string, apiKey string, b
 			ID string `json:"id"`
 		} `json:"data"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 2*1024*1024)).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4*1024*1024)).Decode(&parsed); err != nil {
 		return nil, err
 	}
 	models := make([]string, 0, len(parsed.Data))
 	for _, item := range parsed.Data {
-		if item.ID != "" {
-			models = append(models, item.ID)
+		id := strings.TrimSpace(item.ID)
+		if id != "" {
+			models = append(models, id)
 		}
 	}
+	sort.Strings(models)
 	return models, nil
 }

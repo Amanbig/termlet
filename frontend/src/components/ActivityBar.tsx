@@ -1,7 +1,7 @@
 import React from 'react';
-import { Files, Server, Plus, HardDrive, Settings, Radio, Activity } from 'lucide-react';
+import { Files, Server, Plus, HardDrive, Settings, Radio, Activity, Sparkles } from 'lucide-react';
 
-export type ActivityView = 'explorer' | 'connections' | 'ports' | 'diagnostics';
+export type ActivityView = 'explorer' | 'connections' | 'ports' | 'diagnostics' | 'ai';
 
 interface ActivityBarProps {
   activeView: ActivityView;
@@ -10,6 +10,7 @@ interface ActivityBarProps {
   onOpenSettings: () => void;
   hasActiveSession: boolean;
   activePortsCount?: number;
+  showAISidebarIcon?: boolean;
 }
 
 export const ActivityBar: React.FC<ActivityBarProps> = ({
@@ -19,6 +20,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   onOpenSettings,
   hasActiveSession,
   activePortsCount = 0,
+  showAISidebarIcon = false,
 }) => {
   return (
     <div className="w-12 bg-zinc-100 dark:bg-zinc-950 border-r border-zinc-200 dark:border-zinc-800/80 flex flex-col justify-between items-center py-2 select-none shrink-0 z-20">
@@ -97,6 +99,24 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
           )}
           <Activity className="w-5 h-5 stroke-[1.6]" />
         </button>
+
+        {/* Termlet AI Agent Button (shown when AI layout is set to Sidebar) */}
+        {showAISidebarIcon && (
+          <button
+            onClick={() => onSelectView('ai')}
+            title="Termlet AI Agent (Ctrl+Shift+L)"
+            className={`relative w-full h-10 flex items-center justify-center transition-colors cursor-pointer ${
+              activeView === 'ai'
+                ? 'text-zinc-900 dark:text-zinc-100'
+                : 'text-zinc-400 hover:text-zinc-800 dark:text-zinc-500 dark:hover:text-zinc-200'
+            }`}
+          >
+            {activeView === 'ai' && (
+              <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 bg-blue-500 rounded-r" />
+            )}
+            <Sparkles className="w-5 h-5 stroke-[1.6]" />
+          </button>
+        )}
       </div>
 
       {/* Bottom Section */}

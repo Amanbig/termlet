@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AppSettings, EditorTheme } from '../types/settings';
+import { AI_PROVIDERS, getAIProvider } from '../lib/aiProviders';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -28,6 +29,11 @@ import {
   KeyRound,
   Heart,
   Plug,
+  PanelLeft,
+  PanelRight,
+  Eye,
+  EyeOff,
+  ChevronDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -41,6 +47,7 @@ import {
   ClearKnownHosts,
   GetAIConfig,
   SaveAIConfig,
+  FetchAIModels,
   GetMCPStatus,
 } from '../../wailsjs/go/main/App';
 import { BrowserOpenURL, ClipboardSetText } from '../../wailsjs/runtime/runtime';
@@ -92,7 +99,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const confirm = useConfirm();
   const [searchQuery, setSearchQuery] = useState('');
-  const [appVersion, setAppVersion] = useState('0.11.1');
+  const [appVersion, setAppVersion] = useState('0.12.0');
   const [localCheckingUpdates, setLocalCheckingUpdates] = useState(false);
   const [localUpdateInfo, setLocalUpdateInfo] = useState<updater.UpdateInfo | null>(null);
   const [hasCheckedUpdates, setHasCheckedUpdates] = useState(false);
@@ -175,15 +182,78 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [aiCfg, setAiCfg] = useState<ai.Config | null>(null);
   const [mcpStatus, setMcpStatus] = useState<mcp.Status | null>(null);
   const [isSavingMcp, setIsSavingMcp] = useState(false);
+  const [showAiApiKey, setShowAiApiKey] = useState(false);
+  const [aiModels, setAiModels] = useState<string[]>([]);
+  const [isFetchingAiModels, setIsFetchingAiModels] = useState(false);
+  const [aiModelsError, setAiModelsError] = useState<string | null>(null);
+  const [showModelDropdown, setShowModelDropdown] = useState(false);
+  const modelDropdownRef = useRef<HTMLDivElement>(null);
 
-  const refreshMcp = () => {
-    GetAIConfig().then(setAiCfg).catch(() => {});
+  const loadModelsForConfig = useCallback(
+    async (cfg: ai.Config, silent = false) => {
+      const def = getAIProvider(cfg.provider);
+      const key = cfg.api_keys?.[cfg.provider] || '';
+      const url = (cfg.base_url || '').trim() || def.defaultBaseURL;
+      if (def.requiresKey && !key.trim()) {
+        setAiModels([]);
+        setAiModelsError(`Enter an API key to fetch ${def.label} models`);
+        return;
+      }
+      if (!url) {
+        setAiModels([]);
+        setAiModelsError('Enter a Base URL to fetch models');
+        return;
+      }
+      setIsFetchingAiModels(true);
+      setAiModelsError(null);
+      try {
+        const fetched = await FetchAIModels(cfg.provider, key, url);
+        const list = Array.isArray(fetched) ? fetched : [];
+        setAiModels(list);
+        if (list.length === 0) {
+          setAiModelsError('No models returned by this endpoint');
+        } else if (!cfg.model?.trim()) {
+          setAiCfg((prev) => (prev && prev.provider === cfg.provider && !prev.model?.trim() ? ai.Config.createFrom({ ...prev, model: list[0] }) : prev));
+        }
+        if (!silent && list.length > 0) {
+          toast.success(`Loaded ${list.length} models from ${def.label}`);
+        }
+      } catch (err) {
+        setAiModels([]);
+        const msg = String(err);
+        setAiModelsError(msg);
+        if (!silent) toast.error(`Could not fetch models: ${msg}`);
+      } finally {
+        setIsFetchingAiModels(false);
+      }
+    },
+    []
+  );
+
+  const refreshMcp = useCallback(() => {
+    GetAIConfig()
+      .then((loaded) => {
+        setAiCfg(loaded);
+        loadModelsForConfig(loaded, true);
+      })
+      .catch(() => {});
     GetMCPStatus().then(setMcpStatus).catch(() => {});
-  };
+  }, [loadModelsForConfig]);
 
   useEffect(() => {
     refreshMcp();
-  }, []);
+  }, [refreshMcp]);
+
+  useEffect(() => {
+    if (!showModelDropdown) return;
+    const onOutside = (e: MouseEvent) => {
+      if (modelDropdownRef.current && !modelDropdownRef.current.contains(e.target as Node)) {
+        setShowModelDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [showModelDropdown]);
 
   useEffect(() => {
     GetKnownHosts()
@@ -283,7 +353,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const showAppearance = matchesSearch('theme appearance dark light mode syntax editor ui');
   const showEditor = matchesSearch('editor font size tab indentation wrap line numbers');
   const showSsh = matchesSearch('ssh port delete confirm reset general preferences known hosts security fingerprint');
-  const showMCP = matchesSearch('mcp server claude code codex cursor agent ai port token stdio http');
+  const showMCP = matchesSearch('mcp server claude code codex cursor agent ai port token stdio http sidebar panel layout position display mode openai anthropic gemini openrouter groq deepseek mistral xai grok together ollama lmstudio lm studio custom');
   const showAbout = matchesSearch('about version update release license repository termlet info');
   const hasMatches = showAppearance || showEditor || showSsh || showMCP || showAbout;
 
@@ -725,96 +795,222 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               <div className="p-5 rounded-lg bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800/80 shadow-xs space-y-4">
                 <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                  Configure your default AI provider, model, API keys, and custom base URLs (e.g. Ollama, OpenRouter, or vLLM) for the AI Agent sidepanel. Credentials are stored locally with <code>0600</code> permissions.
+                  Configure your default AI provider, model, API keys, and custom base URLs (e.g. Ollama, OpenRouter, or vLLM) for the AI Agent. Credentials are stored locally with <code>0600</code> permissions.
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">Active Provider</Label>
-                    <select
-                      value={aiCfg.provider}
-                      onChange={(e) => {
-                        const provider = e.target.value;
-                        const defaultModels: Record<string, string> = {
-                          openai: 'gpt-4.1',
-                          anthropic: 'claude-sonnet-4-20250514',
-                          gemini: 'gemini-2.5-flash',
-                          ollama: 'llama3.2',
-                          custom: 'gpt-4.1',
-                        };
-                        const defaultUrls: Record<string, string> = {
-                          ollama: 'http://127.0.0.1:11434/v1',
-                        };
-                        setAiCfg(
-                          ai.Config.createFrom({
-                            ...aiCfg,
-                            provider,
-                            model: defaultModels[provider] || aiCfg.model,
-                            base_url: defaultUrls[provider] || (provider === 'custom' ? aiCfg.base_url : ''),
-                          })
-                        );
-                      }}
-                      className="w-full h-8 mt-1 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 px-2.5 text-xs outline-none"
+                {/* AI Display Mode: Panel vs Sidebar */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-200 dark:border-zinc-800/70">
+                  <div className="space-y-0.5">
+                    <Label className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                      AI Layout Mode
+                    </Label>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {(settings.aiDisplayMode || 'panel') === 'sidebar'
+                        ? 'Adds an AI icon to the left Activity Bar and opens Termlet AI inside the left sidebar.'
+                        : 'Opens Termlet AI in the right-hand panel from the title bar or Ctrl+Shift+L.'}
+                    </p>
+                  </div>
+                  <div className="inline-flex rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 p-0.5 shrink-0 self-start sm:self-center">
+                    <button
+                      type="button"
+                      onClick={() => onUpdateSettings({ aiDisplayMode: 'panel' })}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                        (settings.aiDisplayMode || 'panel') === 'panel'
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                          : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
                     >
-                      <option value="openai">OpenAI</option>
-                      <option value="anthropic">Anthropic Claude</option>
-                      <option value="gemini">Google Gemini</option>
-                      <option value="ollama">Ollama (Local)</option>
-                      <option value="custom">Custom (OpenAI-compatible)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">Default Model</Label>
-                    <Input
-                      type="text"
-                      value={aiCfg.model || ''}
-                      onChange={(e) => setAiCfg(ai.Config.createFrom({ ...aiCfg, model: e.target.value }))}
-                      placeholder="e.g. gpt-4.1, gemini-2.5-flash"
-                      className="h-8 mt-1 text-xs font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">Base URL (Ollama / Custom)</Label>
-                    <Input
-                      type="text"
-                      value={aiCfg.base_url || ''}
-                      onChange={(e) => setAiCfg(ai.Config.createFrom({ ...aiCfg, base_url: e.target.value }))}
-                      placeholder={
-                        aiCfg.provider === 'ollama'
-                          ? 'http://127.0.0.1:11434/v1'
-                          : 'https://api.openai.com/v1'
-                      }
-                      className="h-8 mt-1 text-xs font-mono"
-                    />
+                      <PanelRight className="w-3.5 h-3.5" />
+                      <span>Panel</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateSettings({ aiDisplayMode: 'sidebar' })}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                        settings.aiDisplayMode === 'sidebar'
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                          : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      <PanelLeft className="w-3.5 h-3.5" />
+                      <span>Sidebar</span>
+                    </button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  {(
-                    [
-                      { id: 'openai', label: 'OpenAI API Key', placeholder: 'sk-...' },
-                      { id: 'anthropic', label: 'Anthropic API Key', placeholder: 'sk-ant-...' },
-                      { id: 'gemini', label: 'Google Gemini API Key', placeholder: 'AIza...' },
-                      { id: 'custom', label: 'Custom Endpoint API Key', placeholder: 'Bearer token / key' },
-                    ] as const
-                  ).map((k) => (
-                    <div key={k.id}>
-                      <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">{k.label}</Label>
-                      <Input
-                        type="password"
-                        value={aiCfg.api_keys?.[k.id] || ''}
-                        onChange={(e) => {
-                          const nextKeys = { ...(aiCfg.api_keys || {}), [k.id]: e.target.value };
-                          setAiCfg(ai.Config.createFrom({ ...aiCfg, api_keys: nextKeys }));
-                        }}
-                        placeholder={k.placeholder}
-                        className="h-8 mt-1 text-xs font-mono"
-                      />
+                {(() => {
+                  const activeProvider = getAIProvider(aiCfg.provider);
+                  const activeKey = aiCfg.api_keys?.[aiCfg.provider] || '';
+                  const filteredModels = aiCfg.model?.trim()
+                    ? aiModels.filter((m) => m.toLowerCase().includes(aiCfg.model.toLowerCase()))
+                    : aiModels;
+                  const dropdownList = filteredModels.length > 0 ? filteredModels : aiModels;
+
+                  return (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {/* 1. Provider */}
+                      <div>
+                        <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">Provider</Label>
+                        <select
+                          value={aiCfg.provider}
+                          onChange={(e) => {
+                            const provider = e.target.value;
+                            const def = getAIProvider(provider);
+                            const next = ai.Config.createFrom({
+                              ...aiCfg,
+                              provider,
+                              model: '',
+                              base_url: def.defaultBaseURL,
+                            });
+                            setAiCfg(next);
+                            setAiModels([]);
+                            setAiModelsError(null);
+                            loadModelsForConfig(next, true);
+                          }}
+                          className="w-full h-8 mt-1 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 px-2.5 text-xs outline-none cursor-pointer"
+                        >
+                          {AI_PROVIDERS.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* 2. Model (Live-fetched picker + custom model input) */}
+                      <div ref={modelDropdownRef} className="relative">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">Model</Label>
+                          {aiModels.length > 0 && (
+                            <span className="text-[10px] text-zinc-400">{aiModels.length} available</span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <div className="relative flex-1 min-w-0">
+                            <Input
+                              type="text"
+                              value={aiCfg.model || ''}
+                              onChange={(e) => setAiCfg(ai.Config.createFrom({ ...aiCfg, model: e.target.value }))}
+                              onFocus={() => setShowModelDropdown(true)}
+                              placeholder={
+                                isFetchingAiModels
+                                  ? 'Loading models...'
+                                  : 'Select or enter model ID'
+                              }
+                              className="h-8 pr-7 text-xs font-mono"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextOpen = !showModelDropdown;
+                                setShowModelDropdown(nextOpen);
+                                if (nextOpen && aiModels.length === 0 && !isFetchingAiModels) {
+                                  loadModelsForConfig(aiCfg, true);
+                                }
+                              }}
+                              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                              title="Show fetched models"
+                            >
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isFetchingAiModels}
+                            onClick={() => {
+                              setShowModelDropdown(true);
+                              loadModelsForConfig(aiCfg, false);
+                            }}
+                            className="h-8 px-2.5 shrink-0 cursor-pointer"
+                            title="Fetch available models from provider"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${isFetchingAiModels ? 'animate-spin' : ''}`} />
+                          </Button>
+                        </div>
+
+                        {showModelDropdown && (
+                          <div className="absolute left-0 right-10 top-full mt-1 max-h-56 overflow-y-auto rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 shadow-xl z-50 p-1 space-y-0.5">
+                            {isFetchingAiModels ? (
+                              <div className="px-2.5 py-2 text-[11px] text-zinc-500 flex items-center gap-1.5">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                <span>Fetching models from {activeProvider.label}...</span>
+                              </div>
+                            ) : dropdownList.length > 0 ? (
+                              dropdownList.map((m) => (
+                                <button
+                                  key={m}
+                                  type="button"
+                                  onClick={() => {
+                                    setAiCfg(ai.Config.createFrom({ ...aiCfg, model: m }));
+                                    setShowModelDropdown(false);
+                                  }}
+                                  className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-left font-mono text-[11px] cursor-pointer ${
+                                    m === aiCfg.model
+                                      ? 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-medium'
+                                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-zinc-900 dark:hover:text-zinc-200'
+                                  }`}
+                                >
+                                  <span className="truncate">{m}</span>
+                                  {m === aiCfg.model && <Check className="w-3 h-3 text-emerald-500 shrink-0" />}
+                                </button>
+                              ))
+                            ) : (
+                              <div className="px-2.5 py-2 text-[11px] text-zinc-500 break-words">
+                                {aiModelsError || 'Click refresh to fetch models, or type a model ID directly.'}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 3. Base URL */}
+                      <div>
+                        <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">Base URL</Label>
+                        <Input
+                          type="text"
+                          value={aiCfg.base_url ?? activeProvider.defaultBaseURL}
+                          onChange={(e) => setAiCfg(ai.Config.createFrom({ ...aiCfg, base_url: e.target.value }))}
+                          placeholder={activeProvider.urlPlaceholder}
+                          className="h-8 mt-1 text-xs font-mono"
+                        />
+                      </div>
+
+                      {/* 4. API Key (scoped to selected provider) */}
+                      <div>
+                        <Label className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          API Key {!activeProvider.requiresKey && <span className="text-zinc-400 font-normal">(optional)</span>}
+                        </Label>
+                        <div className="relative mt-1">
+                          <Input
+                            type={showAiApiKey ? 'text' : 'password'}
+                            value={activeKey}
+                            onChange={(e) => {
+                              const nextKeys = { ...(aiCfg.api_keys || {}), [aiCfg.provider]: e.target.value };
+                              setAiCfg(ai.Config.createFrom({ ...aiCfg, api_keys: nextKeys }));
+                            }}
+                            onBlur={() => {
+                              if (activeKey.trim() || !activeProvider.requiresKey) {
+                                loadModelsForConfig(aiCfg, true);
+                              }
+                            }}
+                            placeholder={activeProvider.keyPlaceholder}
+                            className="h-8 pr-8 text-xs font-mono"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowAiApiKey((v) => !v)}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                            title={showAiApiKey ? 'Hide API key' : 'Show API key'}
+                          >
+                            {showAiApiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  ))}
-                </div>
+                  );
+                })()}
 
                 <div className="flex justify-end pt-1">
                   <Button

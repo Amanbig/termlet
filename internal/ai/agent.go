@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"termlet/internal/connections"
 	"termlet/internal/diagnostics"
@@ -318,25 +319,22 @@ func RunAgentStreamWithApproval(ctx context.Context, req AgentRequest, sess *con
 	}
 
 	var err error
-	switch provider {
-	case "anthropic":
-		err = streamAnthropicAgent(ctx, req, model, sess != nil, runTool, emit)
-	case "gemini":
-		err = streamGeminiAgent(ctx, req, model, sess != nil, runTool, emit)
-	case "ollama":
-		base := strings.TrimRight(strings.TrimSpace(req.BaseURL), "/")
-		if base == "" {
-			base = "http://127.0.0.1:11434/v1"
+	base, resolveErr := resolveBaseURL(provider, req.BaseURL)
+	if resolveErr != nil {
+		err = resolveErr
+	} else {
+		switch provider {
+		case "anthropic":
+			err = streamAnthropicAgent(ctx, req, model, base, sess != nil, runTool, emit)
+		case "gemini":
+			err = streamGeminiAgent(ctx, req, model, base, sess != nil, runTool, emit)
+		default:
+			if isOpenAICompatibleProvider(provider) {
+				err = streamOpenAIAgent(ctx, req, model, base, sess != nil, runTool, emit)
+			} else {
+				err = fmt.Errorf("unsupported provider: %s", req.Provider)
+			}
 		}
-		err = streamOpenAIAgent(ctx, req, model, base, sess != nil, runTool, emit)
-	case "openai", "custom":
-		base := strings.TrimRight(strings.TrimSpace(req.BaseURL), "/")
-		if base == "" {
-			base = "https://api.openai.com/v1"
-		}
-		err = streamOpenAIAgent(ctx, req, model, base, sess != nil, runTool, emit)
-	default:
-		err = fmt.Errorf("unsupported provider: %s", req.Provider)
 	}
 
 	if err != nil {
@@ -539,7 +537,7 @@ func streamOpenAIAgent(ctx context.Context, req AgentRequest, model, baseURL str
 	return nil
 }
 
-func streamAnthropicAgent(ctx context.Context, req AgentRequest, model string, hasSession bool, runTool toolRunnerFunc, emit func(StreamEvent)) error {
+func streamAnthropicAgent(ctx context.Context, req AgentRequest, model string, baseURL string, hasSession bool, runTool toolRunnerFunc, emit func(StreamEvent)) error {
 	if strings.TrimSpace(req.APIKey) == "" {
 		return fmt.Errorf("Anthropic API key is required")
 	}
@@ -586,7 +584,7 @@ func streamAnthropicAgent(ctx context.Context, req AgentRequest, model string, h
 		}
 
 		body, _ := json.Marshal(payload)
-		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.anthropic.com/v1/messages", bytes.NewReader(body))
+		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/v1/messages", bytes.NewReader(body))
 		if err != nil {
 			return err
 		}
@@ -710,7 +708,7 @@ func streamAnthropicAgent(ctx context.Context, req AgentRequest, model string, h
 	return nil
 }
 
-func streamGeminiAgent(ctx context.Context, req AgentRequest, model string, hasSession bool, runTool toolRunnerFunc, emit func(StreamEvent)) error {
+func streamGeminiAgent(ctx context.Context, req AgentRequest, model string, baseURL string, hasSession bool, runTool toolRunnerFunc, emit func(StreamEvent)) error {
 	if strings.TrimSpace(req.APIKey) == "" {
 		return fmt.Errorf("Gemini API key is required")
 	}
@@ -759,7 +757,7 @@ func streamGeminiAgent(ctx context.Context, req AgentRequest, model string, hasS
 		}
 
 		body, _ := json.Marshal(payload)
-		endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:streamGenerateContent?alt=sse&key=%s", model, strings.TrimSpace(req.APIKey))
+		endpoint := fmt.Sprintf("%s/models/%s:streamGenerateContent?alt=sse&key=%s", baseURL, url.PathEscape(model), url.QueryEscape(strings.TrimSpace(req.APIKey)))
 		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 		if err != nil {
 			return err

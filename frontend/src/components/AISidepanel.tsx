@@ -14,7 +14,6 @@ import {
   Loader2,
   Eye,
   EyeOff,
-  Terminal,
   Plug,
   ChevronRight,
   ChevronDown,
@@ -39,6 +38,7 @@ import {
 import { ai, mcp } from '../../wailsjs/go/models';
 import { ClipboardSetText, EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
 import { SessionSummary } from '../types/remote';
+import { AI_PROVIDERS, getAIProvider } from '../lib/aiProviders';
 import { Button } from './ui/button';
 
 interface ActiveEditorFile {
@@ -55,6 +55,7 @@ interface AISidepanelProps {
   activeFile: ActiveEditorFile | null;
   onRunCommandInTerminal: (command: string) => void;
   onOpenMCPSettings?: () => void;
+  variant?: 'panel' | 'sidebar';
 }
 
 interface ToolCallItem {
@@ -97,35 +98,6 @@ interface AIStreamEvent {
   elapsed_ms?: number;
   error?: string;
 }
-
-const PROVIDER_PRESETS: Record<string, { label: string; models: string[]; defaultBaseURL?: string }> = {
-  openai: {
-    label: 'OpenAI',
-    models: ['gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'o3-mini', 'o4-mini'],
-  },
-  anthropic: {
-    label: 'Anthropic',
-    models: [
-      'claude-sonnet-4-20250514',
-      'claude-3-7-sonnet-20250219',
-      'claude-3-5-haiku-20241022',
-      'claude-opus-4-20250514',
-    ],
-  },
-  gemini: {
-    label: 'Gemini',
-    models: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
-  },
-  ollama: {
-    label: 'Ollama',
-    models: ['llama3.2', 'qwen2.5-coder', 'deepseek-r1', 'codellama', 'mistral'],
-    defaultBaseURL: 'http://127.0.0.1:11434/v1',
-  },
-  custom: {
-    label: 'Custom',
-    models: ['gpt-4.1', 'deepseek-chat', 'claude-sonnet-4'],
-  },
-};
 
 function parseMessageSegments(content: string): Array<{ type: 'text' | 'code'; lang?: string; text: string }> {
   const segments: Array<{ type: 'text' | 'code'; lang?: string; text: string }> = [];
@@ -176,16 +148,17 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
   activeFile,
   onRunCommandInTerminal,
   onOpenMCPSettings,
+  variant = 'panel',
 }) => {
   const [width, setWidth] = useState<number>(() => {
     try {
       const saved = localStorage.getItem('termlet_ai_panel_width');
       if (saved) {
         const val = parseInt(saved, 10);
-        if (!isNaN(val) && val >= 300 && val <= 720) return val;
+        if (!isNaN(val) && val >= 260 && val <= 720) return val;
       }
     } catch {}
-    return 390;
+    return 320;
   });
   const [isResizing, setIsResizing] = useState(false);
   const isResizingRef = useRef(false);
@@ -203,9 +176,13 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
   const [mcpStatus, setMcpStatus] = useState<mcp.Status | null>(null);
   const [showConfigDrawer, setShowConfigDrawer] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
-  const [availableModels, setAvailableModels] = useState<string[]>(PROVIDER_PRESETS.openai.models);
-  const [customModelMode, setCustomModelMode] = useState(false);
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [modelsError, setModelsError] = useState<string | null>(null);
+  const [showModelMenu, setShowModelMenu] = useState(false);
+  const [customModelInput, setCustomModelInput] = useState('');
   const [isFetchingModels, setIsFetchingModels] = useState(false);
+  const modelMenuRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const [threads, setThreads] = useState<ChatThread[]>(() => {
     try {
@@ -266,9 +243,8 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
       GetAIConfig()
         .then((loaded) => {
           setConfig(loaded);
-          const preset = PROVIDER_PRESETS[loaded.provider] || PROVIDER_PRESETS.openai;
-          setAvailableModels(preset.models);
-          setCustomModelMode(Boolean(loaded.model && !preset.models.includes(loaded.model)));
+          setAvailableModels([]);
+          setModelsError(null);
         })
         .catch(() => {});
 
@@ -281,6 +257,26 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
     window.addEventListener('termlet:ai-config-updated', loadCfg);
     return () => window.removeEventListener('termlet:ai-config-updated', loadCfg);
   }, [isOpen]);
+
+  // Close model popover on outside click
+  useEffect(() => {
+    if (!showModelMenu) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (modelMenuRef.current && !modelMenuRef.current.contains(e.target as Node)) {
+        setShowModelMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showModelMenu]);
+
+  // Auto-resize composer textarea cleanly between 1 line and ~5 lines
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [input, isOpen]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -311,7 +307,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
       const onMove = (ev: MouseEvent) => {
         if (!isResizingRef.current) return;
         const delta = startX - ev.clientX;
-        const next = Math.max(300, Math.min(startW + delta, Math.min(720, window.innerWidth * 0.6)));
+        const next = Math.max(260, Math.min(startW + delta, Math.min(720, window.innerWidth * 0.6)));
         setWidth(next);
       };
 
@@ -323,7 +319,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
         window.removeEventListener('mousemove', onMove);
         window.removeEventListener('mouseup', onUp);
         const delta = startX - ev.clientX;
-        const finalW = Math.max(300, Math.min(startW + delta, Math.min(720, window.innerWidth * 0.6)));
+        const finalW = Math.max(260, Math.min(startW + delta, Math.min(720, window.innerWidth * 0.6)));
         setWidth(finalW);
         try {
           localStorage.setItem('termlet_ai_panel_width', String(finalW));
@@ -345,35 +341,62 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
     }
   };
 
-  const handleProviderChange = (provider: string) => {
-    const preset = PROVIDER_PRESETS[provider] || PROVIDER_PRESETS.openai;
-    const next = ai.Config.createFrom({
-      ...config,
-      provider,
-      model: preset.models[0] || config.model,
-      base_url: preset.defaultBaseURL || (provider === 'custom' ? config.base_url : ''),
-    });
-    setAvailableModels(preset.models);
-    setCustomModelMode(false);
-    persistConfig(next);
-  };
-
-  const handleRefreshModels = async () => {
+  const fetchModelsForConfig = useCallback(async (target: ai.Config, silent = false) => {
+    const def = getAIProvider(target.provider);
+    const key = target.api_keys?.[target.provider] || '';
+    const url = (target.base_url || '').trim() || def.defaultBaseURL;
+    if (def.requiresKey && !key.trim()) {
+      setAvailableModels([]);
+      setModelsError(`Enter your ${def.label} API key in Settings to fetch models.`);
+      return;
+    }
+    if (!url) {
+      setAvailableModels([]);
+      setModelsError('Set a Base URL in Settings to fetch models.');
+      return;
+    }
     setIsFetchingModels(true);
+    setModelsError(null);
     try {
-      const key = config.api_keys?.[config.provider] || '';
-      const fetched = await FetchAIModels(config.provider, key, config.base_url || '');
-      if (fetched && fetched.length > 0) {
-        setAvailableModels(fetched);
-        toast.success(`Loaded ${fetched.length} models`);
-      } else {
-        toast.info('No models returned; using preset list');
+      const fetched = await FetchAIModels(target.provider, key, url);
+      const list = Array.isArray(fetched) ? fetched : [];
+      setAvailableModels(list);
+      if (list.length === 0) {
+        setModelsError('No models returned by this endpoint.');
+      } else if (!target.model?.trim()) {
+        const updated = ai.Config.createFrom({ ...target, model: list[0] });
+        setConfig(updated);
+        SaveAIConfig(updated).catch(() => {});
+      }
+      if (!silent && list.length > 0) {
+        toast.success(`Loaded ${list.length} models`);
       }
     } catch (err) {
-      toast.error(`Could not fetch models: ${err}`);
+      setAvailableModels([]);
+      const msg = String(err);
+      setModelsError(msg);
+      if (!silent) toast.error(`Could not fetch models: ${msg}`);
     } finally {
       setIsFetchingModels(false);
     }
+  }, []);
+
+  const handleProviderChange = (provider: string) => {
+    const def = getAIProvider(provider);
+    const next = ai.Config.createFrom({
+      ...config,
+      provider,
+      model: '',
+      base_url: def.defaultBaseURL,
+    });
+    setAvailableModels([]);
+    setModelsError(null);
+    persistConfig(next);
+    fetchModelsForConfig(next, true);
+  };
+
+  const handleRefreshModels = async () => {
+    await fetchModelsForConfig(config, false);
   };
 
   const buildSystemPrompt = () => {
@@ -432,10 +455,17 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
     const text = (overrideText ?? input).trim();
     if (!text || isStreaming) return;
 
+    const def = getAIProvider(config.provider);
     const apiKey = config.api_keys?.[config.provider] || '';
-    if (config.provider !== 'ollama' && !apiKey.trim()) {
+    if (def.requiresKey && !apiKey.trim()) {
       setShowConfigDrawer(true);
-      toast.error(`Please enter your ${PROVIDER_PRESETS[config.provider]?.label || config.provider} API key first.`);
+      toast.error(`Please enter your ${def.label} API key first.`);
+      return;
+    }
+    if (!config.model?.trim()) {
+      setShowModelMenu(true);
+      fetchModelsForConfig(config, true);
+      toast.error('Please select or enter a model ID first.');
       return;
     }
 
@@ -614,33 +644,44 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
     setTimeout(() => setCopiedId(null), 1500);
   };
 
-  if (!isOpen) return null;
+  if (variant === 'panel' && !isOpen) return null;
 
+  const isSidebar = variant === 'sidebar';
   const currentApiKey = config.api_keys?.[config.provider] || '';
 
   return (
     <aside
-      style={{
-        width: `${width}px`,
-        transition: isResizing ? 'none' : 'width 120ms ease-out',
-      }}
-      className="relative h-full bg-zinc-50 dark:bg-[#16161a] text-zinc-900 dark:text-zinc-200 border-l border-zinc-200 dark:border-zinc-800/90 flex flex-col shrink-0 select-text z-20"
+      style={
+        isSidebar
+          ? undefined
+          : {
+              width: `${width}px`,
+              transition: isResizing ? 'none' : 'width 120ms ease-out',
+            }
+      }
+      className={
+        isSidebar
+          ? 'relative w-full h-full min-w-0 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-200 flex flex-col select-text'
+          : 'relative h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-200 border-l border-zinc-200 dark:border-zinc-800/80 flex flex-col shrink-0 select-text z-20'
+      }
     >
-      {/* Left Drag-to-Resize Handle */}
-      <div
-        onMouseDown={handleMouseDownResize}
-        className="absolute top-0 bottom-0 -left-1 w-2 cursor-col-resize z-30 group flex items-center justify-center select-none"
-        title="Drag to resize AI panel"
-      >
+      {/* Left Drag-to-Resize Handle (Panel mode only; Sidebar mode uses the sidebar handle) */}
+      {!isSidebar && (
         <div
-          className={`w-0.5 h-full transition-colors ${
-            isResizing ? 'bg-blue-500' : 'bg-transparent group-hover:bg-blue-500/70'
-          }`}
-        />
-      </div>
+          onMouseDown={handleMouseDownResize}
+          className="absolute top-0 bottom-0 -left-1 w-2 cursor-col-resize z-30 group flex items-center justify-center select-none"
+          title="Drag to resize AI panel"
+        >
+          <div
+            className={`w-0.5 h-full transition-colors ${
+              isResizing ? 'bg-blue-500' : 'bg-transparent group-hover:bg-blue-500/70'
+            }`}
+          />
+        </div>
+      )}
 
       {/* Kiro-Style Header Bar */}
-      <div className="h-9 px-3 border-b border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#18181d] flex items-center justify-between shrink-0 select-none">
+      <div className="h-9 px-3 border-b border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-950 flex items-center justify-between shrink-0 select-none">
         <div className="flex items-center gap-2 min-w-0">
           <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0" />
           <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
@@ -672,7 +713,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
               <History className="w-3.5 h-3.5" />
             </button>
             {showHistory && (
-              <div className="absolute right-0 top-full mt-1 w-64 max-h-72 overflow-y-auto bg-white dark:bg-[#1c1c22] border border-zinc-200 dark:border-zinc-700/80 rounded-lg shadow-2xl p-1.5 z-50 space-y-0.5">
+              <div className="absolute right-0 top-full mt-1 w-64 max-h-72 overflow-y-auto bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-2xl p-1.5 z-50 space-y-0.5">
                 <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                   Recent Chats ({threads.length})
                 </div>
@@ -746,7 +787,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
           <button
             onClick={onClose}
             className="p-1 rounded hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
-            title="Close AI Sidepanel"
+            title={isSidebar ? 'Close AI Sidebar' : 'Close AI Sidepanel'}
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -755,66 +796,60 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
 
       {/* Collapsible Credentials Drawer */}
       {showConfigDrawer && (
-        <div className="p-3 border-b border-zinc-800 bg-[#1c1c22] space-y-2.5 text-xs shrink-0">
+        <div className="p-3 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100/80 dark:bg-zinc-900/80 space-y-2.5 text-xs shrink-0">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-zinc-300 text-[11px] uppercase tracking-wider">
+            <span className="font-semibold text-zinc-700 dark:text-zinc-300 text-[11px] uppercase tracking-wider">
               Provider Credentials
             </span>
             {onOpenMCPSettings && (
               <button
                 onClick={onOpenMCPSettings}
-                className="text-[11px] text-blue-400 hover:underline cursor-pointer"
+                className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
               >
                 MCP Setup &rarr;
               </button>
             )}
           </div>
 
-          {config.provider !== 'ollama' && (
-            <div>
-              <label className="block text-[11px] text-zinc-400 mb-1">
-                {PROVIDER_PRESETS[config.provider]?.label || config.provider} API Key
-              </label>
-              <div className="relative flex items-center">
-                <input
-                  type={showApiKey ? 'text' : 'password'}
-                  value={currentApiKey}
-                  onChange={(e) => {
-                    const nextKeys = { ...(config.api_keys || {}), [config.provider]: e.target.value };
-                    setConfig(ai.Config.createFrom({ ...config, api_keys: nextKeys }));
-                  }}
-                  onBlur={() => persistConfig(config)}
-                  placeholder="sk-..."
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded px-2.5 py-1 pr-7 text-xs font-mono text-zinc-100 outline-none focus:border-blue-500"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowApiKey((v) => !v)}
-                  className="absolute right-2 text-zinc-400 hover:text-zinc-200 cursor-pointer"
-                >
-                  {showApiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-            </div>
-          )}
+          <div>
+            <label className="block text-[11px] text-zinc-600 dark:text-zinc-400 mb-1">
+              Base URL
+            </label>
+            <input
+              type="text"
+              value={config.base_url ?? getAIProvider(config.provider).defaultBaseURL}
+              onChange={(e) => setConfig(ai.Config.createFrom({ ...config, base_url: e.target.value }))}
+              onBlur={() => persistConfig(config)}
+              placeholder={getAIProvider(config.provider).urlPlaceholder}
+              className="w-full bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded px-2.5 py-1 text-xs font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-blue-500"
+            />
+          </div>
 
-          {(config.provider === 'ollama' || config.provider === 'custom' || config.provider === 'openai') && (
-            <div>
-              <label className="block text-[11px] text-zinc-400 mb-1">Base URL (optional)</label>
+          <div>
+            <label className="block text-[11px] text-zinc-600 dark:text-zinc-400 mb-1">
+              API Key {!getAIProvider(config.provider).requiresKey && <span className="text-zinc-500">(optional)</span>}
+            </label>
+            <div className="relative flex items-center">
               <input
-                type="text"
-                value={config.base_url || ''}
-                onChange={(e) => setConfig(ai.Config.createFrom({ ...config, base_url: e.target.value }))}
+                type={showApiKey ? 'text' : 'password'}
+                value={currentApiKey}
+                onChange={(e) => {
+                  const nextKeys = { ...(config.api_keys || {}), [config.provider]: e.target.value };
+                  setConfig(ai.Config.createFrom({ ...config, api_keys: nextKeys }));
+                }}
                 onBlur={() => persistConfig(config)}
-                placeholder={
-                  config.provider === 'ollama'
-                    ? 'http://127.0.0.1:11434/v1'
-                    : 'https://api.openai.com/v1'
-                }
-                className="w-full bg-zinc-950 border border-zinc-700 rounded px-2.5 py-1 text-xs font-mono text-zinc-100 outline-none focus:border-blue-500"
+                placeholder={getAIProvider(config.provider).keyPlaceholder}
+                className="w-full bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded px-2.5 py-1 pr-7 text-xs font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-blue-500"
               />
+              <button
+                type="button"
+                onClick={() => setShowApiKey((v) => !v)}
+                className="absolute right-2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+              >
+                {showApiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
             </div>
-          )}
+          </div>
 
           <div className="flex justify-end">
             <Button
@@ -856,7 +891,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                 <button
                   key={prompt}
                   onClick={() => handleSend(prompt)}
-                  className="w-full text-left px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#1c1c22] hover:border-zinc-400 dark:hover:border-zinc-600 text-[11.5px] text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
+                  className="w-full text-left px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/70 hover:bg-zinc-100/80 dark:hover:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700 text-[11.5px] text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
                 >
                   {prompt}
                 </button>
@@ -868,7 +903,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
             if (msg.role === 'user') {
               return (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[92%] bg-blue-50 dark:bg-[#24242b] border border-blue-200/80 dark:border-zinc-700/60 text-zinc-900 dark:text-zinc-100 rounded-lg px-3 py-2 leading-relaxed whitespace-pre-wrap break-words">
+                  <div className="max-w-[92%] bg-blue-50 dark:bg-zinc-900 border border-blue-200/80 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-lg px-3 py-2 leading-relaxed whitespace-pre-wrap break-words">
                     {msg.content}
                   </div>
                 </div>
@@ -950,7 +985,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                         {doneTools.map((tc) => (
                           <div
                             key={tc.id}
-                            className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#1b1b20] p-2 text-[11px] font-mono space-y-1.5"
+                            className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-2 text-[11px] font-mono space-y-1.5"
                           >
                             <div className="flex items-center justify-between text-zinc-700 dark:text-zinc-300">
                               <span className="flex items-center gap-1.5 font-semibold">
@@ -1058,7 +1093,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                     {runningTools.map((tc) => (
                       <div
                         key={tc.id}
-                        className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#1b1b20] p-2.5 space-y-2"
+                        className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-2.5 space-y-2"
                       >
                         <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-700 dark:text-zinc-300">
                           <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-500 dark:text-purple-400 shrink-0" />
@@ -1087,7 +1122,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                           key={idx}
                           className="rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-100 overflow-hidden my-1.5"
                         >
-                          <div className="px-2.5 py-1 bg-[#1e1e24] border-b border-zinc-800 flex items-center justify-between text-[10px] font-mono text-zinc-400">
+                          <div className="px-2.5 py-1 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between text-[10px] font-mono text-zinc-400">
                             <span>{seg.lang || 'shell'}</span>
                             <div className="flex items-center gap-1.5">
                               {currentSession && (
@@ -1130,7 +1165,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                     </span>
                     <button
                       onClick={() => handleCopyText(msg.id, msg.content)}
-                      className="p-1 rounded hover:bg-zinc-800 text-zinc-500 hover:text-zinc-300 cursor-pointer"
+                      className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300 cursor-pointer"
                       title="Copy response"
                     >
                       {copiedId === msg.id ? (
@@ -1149,7 +1184,7 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
 
       {/* Kiro-Style Working / Cancel Status Bar */}
       {isStreaming && (
-        <div className="mx-3 mb-2 px-3 py-1.5 rounded-lg bg-white dark:bg-[#1d1d24] border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs shrink-0">
+        <div className="mx-3 mb-2 px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs shrink-0">
           <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300">
             <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-500 dark:text-zinc-400" />
             <span>Working</span>
@@ -1163,12 +1198,14 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
         </div>
       )}
 
-      {/* Kiro-Style Bottom Composer */}
-      <div className="px-3 pb-3 pt-1 shrink-0 space-y-2">
-        <div className="rounded-xl border border-zinc-300 dark:border-zinc-700/70 bg-white dark:bg-[#1c1c22] focus-within:border-blue-500 dark:focus-within:border-zinc-500 transition-colors p-2.5">
-          <div className="relative">
+      {/* Compact Kiro-Style Unified Composer */}
+      <div className="px-2.5 pb-2.5 pt-1 shrink-0">
+        <div className="rounded-xl border border-zinc-300 dark:border-zinc-800 bg-white dark:bg-zinc-900 focus-within:border-blue-500 dark:focus-within:border-zinc-600 transition-colors px-2.5 pt-2 pb-1.5">
+          {/* Row 1: Single-line auto-growing input + inline send button */}
+          <div className="flex items-end gap-1.5">
             <textarea
-              rows={2}
+              ref={textareaRef}
+              rows={1}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -1178,157 +1215,198 @@ export const AISidepanel: React.FC<AISidepanelProps> = ({
                 }
               }}
               placeholder="Ask a question or describe a task..."
-              className="w-full bg-transparent pr-8 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none resize-none"
+              className="flex-1 min-w-0 min-h-[22px] max-h-[120px] overflow-y-auto bg-transparent py-0.5 text-xs leading-snug text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none resize-none"
             />
             <button
               onClick={() => handleSend()}
               disabled={!input.trim() || isStreaming}
-              className="absolute right-0 bottom-0.5 w-6 h-6 rounded-md bg-blue-600 dark:bg-zinc-700 hover:bg-blue-500 dark:hover:bg-zinc-600 disabled:opacity-40 text-white dark:text-zinc-100 flex items-center justify-center cursor-pointer transition-colors"
+              className="w-6 h-6 shrink-0 rounded-md bg-blue-600 dark:bg-zinc-700 hover:bg-blue-500 dark:hover:bg-zinc-600 disabled:opacity-40 text-white dark:text-zinc-100 flex items-center justify-center cursor-pointer transition-colors"
               title="Send (Enter)"
             >
               <ArrowUp className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {/* Context & Mode Pills */}
-          <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-zinc-200 dark:border-zinc-800/80 mt-1.5 text-[10.5px]">
-            <div className="flex items-center gap-1 min-w-0 flex-wrap">
+          {/* Row 2: Compact inline context icons, model picker popover, and mode toggles */}
+          <div className="flex items-center justify-between gap-1 mt-1.5 text-[11px] select-none">
+            <div className="flex items-center gap-0.5 min-w-0">
               {currentSession && (
                 <button
+                  type="button"
                   onClick={() => setIncludeServerCtx((v) => !v)}
-                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
+                  className={`p-1 rounded cursor-pointer transition-colors shrink-0 ${
                     includeServerCtx
-                      ? 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-200'
-                      : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300'
+                      ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20'
+                      : 'text-zinc-400 dark:text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-700 dark:hover:text-zinc-300'
                   }`}
-                  title="Attach SSH server context"
+                  title={`Server context ${includeServerCtx ? 'attached' : 'off'}: ${currentSession.host}`}
                 >
-                  <Server className="w-2.5 h-2.5 text-emerald-500 dark:text-emerald-400" />
-                  <span className="truncate max-w-[85px]">{currentSession.host}</span>
+                  <Server className="w-3 h-3" />
                 </button>
               )}
               {activeFile && !activeFile.is_dir && (
                 <button
+                  type="button"
                   onClick={() => setIncludeFileCtx((v) => !v)}
-                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
+                  className={`p-1 rounded cursor-pointer transition-colors shrink-0 ${
                     includeFileCtx
-                      ? 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-200'
-                      : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300'
+                      ? 'text-blue-600 dark:text-blue-400 bg-blue-500/10 hover:bg-blue-500/20'
+                      : 'text-zinc-400 dark:text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-700 dark:hover:text-zinc-300'
                   }`}
-                  title={`Attach ${activeFile.name}`}
+                  title={`File context ${includeFileCtx ? 'attached' : 'off'}: ${activeFile.name}`}
                 >
-                  <FileCode2 className="w-2.5 h-2.5 text-blue-500 dark:text-blue-400" />
-                  <span className="truncate max-w-[80px]">{activeFile.name}</span>
+                  <FileCode2 className="w-3 h-3" />
                 </button>
               )}
+
+              {/* Compact Model & Provider Picker Popover */}
+              <div ref={modelMenuRef} className="relative min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomModelInput('');
+                    const nextOpen = !showModelMenu;
+                    setShowModelMenu(nextOpen);
+                    if (nextOpen && availableModels.length === 0 && !isFetchingModels) {
+                      fetchModelsForConfig(config, true);
+                    }
+                  }}
+                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer transition-colors max-w-full"
+                  title={`${getAIProvider(config.provider).label} / ${config.model || 'Select model'}`}
+                >
+                  <span className="truncate font-mono text-[10.5px]">{config.model || 'Select model'}</span>
+                  <ChevronDown className="w-3 h-3 text-zinc-400 shrink-0" />
+                </button>
+
+                {showModelMenu && (
+                  <div className="absolute bottom-full left-0 mb-1.5 w-64 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-2xl p-2 z-50 space-y-2 text-[11px]">
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={config.provider}
+                        onChange={(e) => handleProviderChange(e.target.value)}
+                        className="flex-1 min-w-0 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded px-1.5 py-1 text-[11px] text-zinc-800 dark:text-zinc-200 outline-none cursor-pointer"
+                        title="AI Provider"
+                      >
+                        {AI_PROVIDERS.map((p) => (
+                          <option key={p.id} value={p.id} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={handleRefreshModels}
+                        disabled={isFetchingModels}
+                        className="p-1.5 rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer shrink-0"
+                        title="Refresh available models"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${isFetchingModels ? 'animate-spin' : ''}`} />
+                      </button>
+                    </div>
+
+                    <div className="max-h-44 overflow-y-auto space-y-0.5">
+                      {isFetchingModels ? (
+                        <div className="px-2 py-3 text-center text-[11px] text-zinc-500 flex items-center justify-center gap-1.5">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          <span>Loading models...</span>
+                        </div>
+                      ) : availableModels.length > 0 ? (
+                        availableModels.map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => {
+                              persistConfig(ai.Config.createFrom({ ...config, model: m }));
+                              setShowModelMenu(false);
+                            }}
+                            className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-left font-mono text-[11px] cursor-pointer transition-colors ${
+                              m === config.model
+                                ? 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-medium'
+                                : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-zinc-200'
+                            }`}
+                          >
+                            <span className="truncate">{m}</span>
+                            {m === config.model && <Check className="w-3 h-3 text-emerald-500 shrink-0" />}
+                          </button>
+                        ))
+                      ) : (
+                        <div className="px-2 py-2.5 text-[11px] text-zinc-500 break-words leading-relaxed">
+                          {modelsError || 'No models loaded yet. Click refresh or enter a custom model ID below.'}
+                        </div>
+                      )}
+                    </div>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const trimmed = customModelInput.trim();
+                        if (!trimmed) return;
+                        persistConfig(ai.Config.createFrom({ ...config, model: trimmed }));
+                        setCustomModelInput('');
+                        setShowModelMenu(false);
+                      }}
+                      className="flex items-center gap-1 pt-1.5 border-t border-zinc-200 dark:border-zinc-800"
+                    >
+                      <input
+                        type="text"
+                        value={customModelInput}
+                        onChange={(e) => setCustomModelInput(e.target.value)}
+                        placeholder="Custom model ID..."
+                        className="flex-1 min-w-0 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 rounded px-2 py-1 text-[11px] font-mono text-zinc-900 dark:text-zinc-200 outline-none focus:border-blue-500"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!customModelInput.trim()}
+                        className="px-2 py-1 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-[10.5px] font-medium cursor-pointer shrink-0"
+                      >
+                        Use
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-0.5 shrink-0">
               {enableAgentTools && (
                 <button
+                  type="button"
                   onClick={() => setRequireApproval((v) => !v)}
-                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer transition-colors text-[10.5px] ${
                     requireApproval
-                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
-                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                      ? 'text-amber-600 dark:text-amber-400 hover:bg-amber-500/10'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200'
                   }`}
                   title={
                     requireApproval
-                      ? 'Supervised: Asks before running exec_command or write_remote_file'
-                      : 'Autopilot: Runs all tools automatically'
+                      ? 'Supervised: asks before exec_command / write_remote_file (click for Autopilot)'
+                      : 'Autopilot: runs all tools automatically (click for Supervised)'
                   }
                 >
-                  <ShieldCheck className="w-2.5 h-2.5" />
+                  <ShieldCheck className="w-3 h-3" />
                   <span>{requireApproval ? 'Supervised' : 'Autopilot'}</span>
                 </button>
               )}
 
               <button
+                type="button"
                 onClick={() => setEnableAgentTools((v) => !v)}
-                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer shrink-0 transition-colors ${
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer shrink-0 transition-colors text-[10.5px] ${
                   enableAgentTools
-                    ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30'
-                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                    ? 'text-purple-600 dark:text-purple-300 hover:bg-purple-500/10'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200'
                 }`}
                 title={
                   enableAgentTools
-                    ? 'Agent Mode: AI can run SSH & SFTP tools'
-                    : 'Chat Mode: No automatic tool execution'
+                    ? 'Agent Mode: AI can use SSH & SFTP tools (click for Chat only)'
+                    : 'Chat Mode: no tool execution (click for Agent mode)'
                 }
               >
-                <Wrench className="w-2.5 h-2.5" />
+                <Wrench className="w-3 h-3" />
                 <span>{enableAgentTools ? 'Agent' : 'Chat'}</span>
               </button>
             </div>
           </div>
-        </div>
-
-        {/* Bottom Provider & Model Bar */}
-        <div className="flex items-center gap-1.5 text-[11px] px-0.5">
-          <select
-            value={config.provider}
-            onChange={(e) => handleProviderChange(e.target.value)}
-            className="bg-transparent hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80 rounded px-1.5 py-0.5 text-[11px] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 outline-none cursor-pointer max-w-[90px]"
-            title="AI Provider"
-          >
-            {Object.entries(PROVIDER_PRESETS).map(([id, p]) => (
-              <option key={id} value={id} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
-                {p.label}
-              </option>
-            ))}
-          </select>
-
-          <span className="text-zinc-400 dark:text-zinc-700">/</span>
-
-          {customModelMode ? (
-            <input
-              type="text"
-              value={config.model}
-              onChange={(e) => setConfig(ai.Config.createFrom({ ...config, model: e.target.value }))}
-              onBlur={() => persistConfig(config)}
-              placeholder="Custom model ID..."
-              className="flex-1 min-w-0 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded px-2 py-0.5 text-[11px] font-mono text-zinc-900 dark:text-zinc-200 outline-none focus:border-blue-500"
-            />
-          ) : (
-            <select
-              value={availableModels.includes(config.model) ? config.model : '__custom__'}
-              onChange={(e) => {
-                if (e.target.value === '__custom__') {
-                  setCustomModelMode(true);
-                } else {
-                  persistConfig(ai.Config.createFrom({ ...config, model: e.target.value }));
-                }
-              }}
-              className="flex-1 min-w-0 bg-transparent hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80 rounded px-1.5 py-0.5 text-[11px] font-mono text-zinc-700 dark:text-zinc-300 outline-none cursor-pointer truncate"
-              title="Select Model"
-            >
-              {availableModels.map((m) => (
-                <option key={m} value={m} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
-                  {m}
-                </option>
-              ))}
-              <option value="__custom__" className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
-                Custom model ID...
-              </option>
-            </select>
-          )}
-
-          <button
-            onClick={() => setCustomModelMode((v) => !v)}
-            className="p-1 rounded hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer shrink-0"
-            title={customModelMode ? 'Use model dropdown' : 'Type custom model ID'}
-          >
-            <Terminal className="w-3 h-3" />
-          </button>
-
-          <button
-            onClick={handleRefreshModels}
-            disabled={isFetchingModels}
-            className="p-1 rounded hover:bg-zinc-800 text-zinc-500 hover:text-zinc-200 cursor-pointer shrink-0"
-            title="Refresh available models"
-          >
-            <RefreshCw className={`w-3 h-3 ${isFetchingModels ? 'animate-spin' : ''}`} />
-          </button>
         </div>
       </div>
     </aside>

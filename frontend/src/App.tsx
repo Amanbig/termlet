@@ -63,11 +63,16 @@ const SSH_KEYS_TAB_PATH = 'termlet://ssh-keys';
 
 export function App() {
   const confirm = useConfirm();
+  const { settings, updateSettings, resetSettings } = useSettings();
+  const isAISidebarMode = settings.aiDisplayMode === 'sidebar';
+
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeSessions, setActiveSessions] = useState<SessionSummary[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
-  const [activeActivityView, setActiveActivityView] = useState<ActivityView>('connections');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [activeActivityView, setActiveActivityView] = useState<ActivityView>(() =>
+    isAISidebarMode ? 'ai' : 'connections'
+  );
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => isAISidebarMode);
   const DEFAULT_SIDEBAR_WIDTH = 270;
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
@@ -97,7 +102,7 @@ export function App() {
   const [updateInfo, setUpdateInfo] = useState<updater.UpdateInfo | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [showUpdateToast, setShowUpdateToast] = useState(false);
-  const [appVersion, setAppVersion] = useState('0.11.1');
+  const [appVersion, setAppVersion] = useState('0.12.0');
   const [activePortsCount, setActivePortsCount] = useState<number>(0);
   const [droppedSession, setDroppedSession] = useState<DroppedSessionInfo | null>(null);
   const [transferDrawerOpen, setTransferDrawerOpen] = useState(false);
@@ -106,7 +111,7 @@ export function App() {
   const [fileTreeRefreshTrigger, setFileTreeRefreshTrigger] = useState(0);
   const [snippets, setSnippets] = useState<models.Snippet[]>([]);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [aiPanelOpen, setAiPanelOpen] = useState<boolean>(() => !isAISidebarMode);
   const [activeTerminalTabId, setActiveTerminalTabId] = useState<string>('term-1');
 
   const handleTerminalCommandExecuted = useCallback(() => {
@@ -114,8 +119,6 @@ export function App() {
   }, []);
   const initialProfileHandledRef = useRef(false);
   const connectingProfilesRef = useRef<Set<string>>(new Set());
-
-  const { settings, updateSettings, resetSettings } = useSettings();
 
   useEffect(() => {
     GetAppVersion()
@@ -186,6 +189,35 @@ export function App() {
 
   const currentSession = activeSessions.find((s) => s.id === currentSessionId) || null;
 
+  // Keep AI panel/sidebar state consistent when switching AI layout mode in Settings
+  useEffect(() => {
+    if (isAISidebarMode) {
+      setAiPanelOpen(false);
+    } else if (activeActivityView === 'ai') {
+      setActiveActivityView(currentSessionId ? 'explorer' : 'connections');
+    }
+  }, [isAISidebarMode, activeActivityView, currentSessionId]);
+
+  const handleRunCommandInTerminal = useCallback(
+    (cmd: string) => {
+      if (!currentSession) {
+        toast.info('Connect to a remote server to run commands');
+        return;
+      }
+      if (!terminalDrawerOpen) {
+        setTerminalDrawerOpen(true);
+      }
+      const cleanCmd = cmd.trim();
+      if (!cleanCmd) return;
+      setTimeout(() => {
+        SendTerminalInput(currentSession.id, activeTerminalTabId || 'term-1', cleanCmd + '\n').catch((err) => {
+          toast.error(`Failed to send command: ${err}`);
+        });
+      }, terminalDrawerOpen ? 20 : 250);
+    },
+    [currentSession, terminalDrawerOpen, activeTerminalTabId]
+  );
+
   const handleOpenNewWindow = useCallback(async (profileId = '') => {
     try {
       await OpenNewWindow(profileId);
@@ -213,7 +245,16 @@ export function App() {
 
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
-        setAiPanelOpen((prev) => !prev);
+        if (isAISidebarMode) {
+          if (activeActivityView === 'ai') {
+            setSidebarOpen(!sidebarOpen);
+          } else {
+            setActiveActivityView('ai');
+            setSidebarOpen(true);
+          }
+        } else {
+          setAiPanelOpen((prev) => !prev);
+        }
       }
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !e.shiftKey) {
@@ -232,7 +273,7 @@ export function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentSessionId]);
+  }, [currentSessionId, isAISidebarMode, activeActivityView, sidebarOpen]);
 
   const refreshProfiles = useCallback(async () => {
     try {
@@ -743,8 +784,8 @@ export function App() {
         onQuickOpen={() => setQuickOpenOpen(true)}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         onNewWindow={() => handleOpenNewWindow('')}
-        isAIPanelOpen={aiPanelOpen}
-        onToggleAIPanel={() => setAiPanelOpen((prev) => !prev)}
+        isAIPanelOpen={isAISidebarMode ? false : aiPanelOpen}
+        onToggleAIPanel={isAISidebarMode ? undefined : () => setAiPanelOpen((prev) => !prev)}
       />
 
       {/* Reconnect Banner if active session is dropped */}
@@ -769,6 +810,7 @@ export function App() {
           onOpenSettings={handleOpenSettingsTab}
           hasActiveSession={!!currentSessionId}
           activePortsCount={activePortsCount}
+          showAISidebarIcon={isAISidebarMode}
         />
 
         {/* 2. Primary Side Panel (Collapsible: Explorer, Connections, or Ports) */}
@@ -860,6 +902,20 @@ export function App() {
                     onOpenInNewWindow={(id) => handleOpenNewWindow(id)}
                   />
                 </div>
+
+                {isAISidebarMode && (
+                  <div className={activeActivityView === 'ai' ? 'h-full flex flex-col' : 'hidden'}>
+                    <AISidepanel
+                      variant="sidebar"
+                      isOpen={sidebarOpen && activeActivityView === 'ai'}
+                      onClose={() => setSidebarOpen(false)}
+                      currentSession={currentSession}
+                      activeFile={activeFile}
+                      onRunCommandInTerminal={handleRunCommandInTerminal}
+                      onOpenMCPSettings={handleOpenSettingsTab}
+                    />
+                  </div>
+                )}
               </ErrorBoundary>
             </div>
           </div>
@@ -961,30 +1017,18 @@ export function App() {
           />
         </div>
 
-        {/* 4. Right-Hand VS Code Style AI Sidepanel */}
-        <AISidepanel
-          isOpen={aiPanelOpen}
-          onClose={() => setAiPanelOpen(false)}
-          currentSession={currentSession}
-          activeFile={activeFile}
-          onRunCommandInTerminal={(cmd) => {
-            if (!currentSession) {
-              toast.info('Connect to a remote server to run commands');
-              return;
-            }
-            if (!terminalDrawerOpen) {
-              setTerminalDrawerOpen(true);
-            }
-            const cleanCmd = cmd.trim();
-            if (!cleanCmd) return;
-            setTimeout(() => {
-              SendTerminalInput(currentSession.id, activeTerminalTabId || 'term-1', cleanCmd + '\n').catch((err) => {
-                toast.error(`Failed to send command: ${err}`);
-              });
-            }, terminalDrawerOpen ? 20 : 250);
-          }}
-          onOpenMCPSettings={handleOpenSettingsTab}
-        />
+        {/* 4. Right-Hand VS Code Style AI Sidepanel (when AI layout is set to Panel) */}
+        {!isAISidebarMode && (
+          <AISidepanel
+            variant="panel"
+            isOpen={aiPanelOpen}
+            onClose={() => setAiPanelOpen(false)}
+            currentSession={currentSession}
+            activeFile={activeFile}
+            onRunCommandInTerminal={handleRunCommandInTerminal}
+            onOpenMCPSettings={handleOpenSettingsTab}
+          />
+        )}
       </div>
 
       {/* 4. Global VS Code Style Bottom Status Bar */}

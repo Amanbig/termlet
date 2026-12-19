@@ -1,9 +1,28 @@
 import { useState, useCallback } from 'react';
 import { OpenFile, RemoteFile } from '../types/remote';
-import { ReadRemoteFile, SaveRemoteFile } from '../../wailsjs/go/main/App';
+import { ReadRemoteFile, ReadRemoteFilePreview, SaveRemoteFile } from '../../wailsjs/go/main/App';
 import { formatErrorMessage } from '../utils/errors';
 import { toast } from 'sonner';
 import { useConfirm } from '../context/ConfirmContext';
+
+const PREVIEWABLE_BINARY_EXTS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.bmp',
+  '.ico',
+  '.avif',
+  '.pdf',
+]);
+
+function isPreviewableBinary(filename: string): boolean {
+  const lower = filename.toLowerCase();
+  const dot = lower.lastIndexOf('.');
+  if (dot < 0) return false;
+  return PREVIEWABLE_BINARY_EXTS.has(lower.slice(dot));
+}
 
 export function useRemoteFiles() {
   const confirm = useConfirm();
@@ -23,9 +42,12 @@ export function useRemoteFiles() {
       }
 
       try {
-        const fileContent = await ReadRemoteFile(sessionId, remoteFile.path);
+        const previewBinary = isPreviewableBinary(remoteFile.name);
+        const fileContent = previewBinary
+          ? await ReadRemoteFilePreview(sessionId, remoteFile.path)
+          : await ReadRemoteFile(sessionId, remoteFile.path);
 
-        if (fileContent.is_binary) {
+        if (fileContent.is_binary && !previewBinary) {
           toast.warning(`"${remoteFile.name}" is a binary file. Editing binary files is not supported.`);
         }
 
@@ -39,6 +61,8 @@ export function useRemoteFiles() {
           modTime: fileContent.mod_time,
           size: fileContent.size,
           isBinary: fileContent.is_binary,
+          mimeType: fileContent.mime_type,
+          base64Content: fileContent.base64_content,
         };
 
         setOpenFiles((prev) => [...prev, newOpenFile]);

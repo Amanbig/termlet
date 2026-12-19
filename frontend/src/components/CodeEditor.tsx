@@ -6,9 +6,10 @@ import { EditorView } from '@codemirror/view';
 import { search } from '@codemirror/search';
 import { OpenFile } from '../types/remote';
 import { AppSettings, DEFAULT_SETTINGS } from '../types/settings';
-import { Save, AlertCircle, FileCode, CheckCircle2, Search } from 'lucide-react';
+import { Save, FileCode, CheckCircle2, Search, Eye, Code2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { EditorFindReplace } from './EditorFindReplace';
+import { FilePreview } from './FilePreview';
 
 import { vscodeDark } from '@uiw/codemirror-theme-vscode';
 import { tokyoNight } from '@uiw/codemirror-theme-tokyo-night';
@@ -64,10 +65,12 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   const [isFindOpen, setIsFindOpen] = useState(false);
   const [findMode, setFindMode] = useState<'find' | 'replace'>('find');
   const [editorUpdateTrigger, setEditorUpdateTrigger] = useState(0);
+  const [svgPreviewMode, setSvgPreviewMode] = useState(false);
 
-  // Close find bar when switching files
+  // Close find bar and reset SVG preview toggle when switching files
   useEffect(() => {
     setIsFindOpen(false);
+    setSvgPreviewMode(false);
   }, [file?.path]);
 
   // Resolve language based on filename
@@ -188,34 +191,31 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   }
 
   if (file.isBinary) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 select-none p-6">
-        <AlertCircle className="w-12 h-12 text-amber-500 mb-3" />
-        <h3 className="text-base font-semibold text-zinc-800 dark:text-zinc-200">Binary File Detected</h3>
-        <p className="text-sm text-zinc-500 mt-1 text-center max-w-md">
-          {file.name} cannot be displayed in the text editor because it contains binary data.
-        </p>
-        <p className="text-xs text-zinc-400 dark:text-zinc-600 mt-2">Size: {(file.size / 1024).toFixed(1)} KB</p>
-      </div>
-    );
+    return <FilePreview file={file} />;
   }
+
+  const isSvgFile = file.name.toLowerCase().endsWith('.svg');
 
   return (
     <div className="flex-1 flex flex-col h-full bg-white dark:bg-zinc-950 overflow-hidden relative">
-      {/* Floating Find & Replace Toolbar */}
-      <EditorFindReplace
-        view={editorView}
-        isOpen={isFindOpen}
-        onClose={() => setIsFindOpen(false)}
-        initialMode={findMode}
-        updateTrigger={editorUpdateTrigger}
-      />
+      {isSvgFile && svgPreviewMode ? (
+        <FilePreview file={file} svgText={file.content} />
+      ) : (
+        <>
+          {/* Floating Find & Replace Toolbar */}
+          <EditorFindReplace
+            view={editorView}
+            isOpen={isFindOpen}
+            onClose={() => setIsFindOpen(false)}
+            initialMode={findMode}
+            updateTrigger={editorUpdateTrigger}
+          />
 
-      {/* Editor Main Canvas */}
-      <div
-        className="flex-1 overflow-auto relative"
-        style={{ fontSize: `${settings.fontSize}px` }}
-      >
+          {/* Editor Main Canvas */}
+          <div
+            className="flex-1 overflow-auto relative"
+            style={{ fontSize: `${settings.fontSize}px` }}
+          >
         <CodeMirror
           ref={editorRef}
           key={`${file.path}-${settings.editorTheme}`}
@@ -255,6 +255,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           className="h-full font-mono"
         />
       </div>
+        </>
+      )}
 
       {/* Editor Bottom Status Bar */}
       <div className="h-6 bg-zinc-100 dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800/80 px-3 flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400 select-none">
@@ -284,6 +286,21 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           <span className="text-zinc-300 dark:text-zinc-600">|</span>
           <span>UTF-8</span>
           <span className="text-zinc-300 dark:text-zinc-600">|</span>
+          {isSvgFile && (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setSvgPreviewMode((v) => !v)}
+                className="h-5 px-2 text-[11px] text-blue-600 dark:text-blue-400 hover:bg-zinc-200/80 dark:hover:bg-zinc-800 flex items-center gap-1 cursor-pointer"
+                title={svgPreviewMode ? 'Switch to SVG source code' : 'Preview rendered SVG'}
+              >
+                {svgPreviewMode ? <Code2 className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                {svgPreviewMode ? 'Code' : 'Preview'}
+              </Button>
+              <span className="text-zinc-300 dark:text-zinc-600">|</span>
+            </>
+          )}
           <Button
             size="sm"
             variant="ghost"

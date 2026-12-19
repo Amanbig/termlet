@@ -2,15 +2,20 @@ package sftpclient
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"io"
+	"mime"
+	"net/http"
 	"path"
 	"sort"
+	"strings"
 	"termlet/internal/models"
 	"unicode/utf8"
 )
 
-const DefaultMaxFileSize = 10 * 1024 * 1024 // 10MB default editor limit
+const DefaultMaxFileSize = 10 * 1024 * 1024    // 10MB default editor limit
+const DefaultMaxPreviewSize = 20 * 1024 * 1024 // 20MB binary preview limit (images/PDF)
 
 // ListDirectory lists files and folders at the remote path.
 func (c *Client) ListDirectory(dirPath string) ([]models.RemoteFile, error) {
@@ -114,6 +119,84 @@ func (c *Client) ReadFile(filePath string, maxBytes int64) (*models.FileContent,
 		Permissions: uint32(fi.Mode().Perm()),
 		IsBinary:    isBinary,
 	}, nil
+}
+
+// ReadFilePreview reads a remote binary file (e.g. image or PDF) as base64 with MIME metadata.
+func (c *Client) ReadFilePreview(filePath string, maxBytes int64) (*models.FileContent, error) {
+	if c == nil || c.sftpClient == nil {
+		return nil, fmt.Errorf("sftp client is not initialized")
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if maxBytes <= 0 {
+		maxBytes = DefaultMaxPreviewSize
+	}
+
+	fi, err := c.sftpClient.Stat(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to stat file %s: %w", filePath, err)
+	}
+	if fi.IsDir() {
+		return nil, fmt.Errorf("path is a directory: %s", filePath)
+	}
+	if fi.Size() > maxBytes {
+		return nil, fmt.Errorf("file size (%d bytes) exceeds preview limit (%d bytes)", fi.Size(), maxBytes)
+	}
+
+	remoteFile, err := c.sftpClient.Open(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open file %s: %w", filePath, err)
+	}
+	defer remoteFile.Close()
+
+	buf := make([]byte, fi.Size())
+	_, err = io.ReadFull(remoteFile, buf)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return nil, fmt.Errorf("failed to read file content: %w", err)
+	}
+
+	return &models.FileContent{
+		Path:          filePath,
+		Size:          fi.Size(),
+		ModTime:       fi.ModTime().Unix(),
+		Permissions:   uint32(fi.Mode().Perm()),
+		IsBinary:      true,
+		MimeType:      detectPreviewMimeType(filePath, buf),
+		Base64Content: base64.StdEncoding.EncodeToString(buf),
+	}, nil
+}
+
+func detectPreviewMimeType(filePath string, buf []byte) string {
+	ext := strings.ToLower(path.Ext(filePath))
+	switch ext {
+	case ".png":
+		return "image/png"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".gif":
+		return "image/gif"
+	case ".webp":
+		return "image/webp"
+	case ".bmp":
+		return "image/bmp"
+	case ".ico":
+		return "image/x-icon"
+	case ".avif":
+		return "image/avif"
+	case ".svg":
+		return "image/svg+xml"
+	case ".pdf":
+		return "application/pdf"
+	}
+	if detected := mime.TypeByExtension(ext); detected != "" {
+		return strings.Split(detected, ";")[0]
+	}
+	if len(buf) > 0 {
+		return http.DetectContentType(buf)
+	}
+	return "application/octet-stream"
 }
 
 // CreateFile creates an empty file at the specified path.

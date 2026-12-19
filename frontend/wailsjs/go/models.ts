@@ -324,6 +324,8 @@ export namespace models {
 	    mod_time: number;
 	    permissions: number;
 	    is_binary: boolean;
+	    mime_type?: string;
+	    base64_content?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new FileContent(source);
@@ -337,6 +339,8 @@ export namespace models {
 	        this.mod_time = source["mod_time"];
 	        this.permissions = source["permissions"];
 	        this.is_binary = source["is_binary"];
+	        this.mime_type = source["mime_type"];
+	        this.base64_content = source["base64_content"];
 	    }
 	}
 	

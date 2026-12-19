@@ -24,6 +24,7 @@ export interface AppSettings {
   confirmDelete: boolean;
   defaultPort: number;
   openNewWindowForMultipleConnections?: boolean;
+  aiDisplayMode?: 'panel' | 'sidebar';
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -36,4 +37,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   confirmDelete: true,
   defaultPort: 22,
   openNewWindowForMultipleConnections: false,
+  aiDisplayMode: 'panel',
 };

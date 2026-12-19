@@ -477,6 +477,15 @@ func (a *App) ReadRemoteFile(sessionID string, filePath string) (*models.FileCon
 	return sftpCl.ReadFile(filePath, 0)
 }
 
+// ReadRemoteFilePreview retrieves a binary file (such as an image or PDF) encoded as base64 with MIME metadata.
+func (a *App) ReadRemoteFilePreview(sessionID string, filePath string) (*models.FileContent, error) {
+	sftpCl, err := a.getSFTPClient(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return sftpCl.ReadFilePreview(filePath, 0)
+}
+
 // SaveRemoteFile safely saves edited content to the remote server.
 func (a *App) SaveRemoteFile(sessionID string, filePath string, content string, checkModTime int64) (*sftpclient.SaveResult, error) {
 	sftpCl, err := a.getSFTPClient(sessionID)
@@ -1466,7 +1475,7 @@ func (a *App) FetchAIModels(provider string, apiKey string, baseURL string) ([]s
 	if strings.TrimSpace(apiKey) == "" && a.aiConfigStore != nil {
 		if cfg, err := a.aiConfigStore.Load(); err == nil {
 			apiKey = cfg.APIKeys[strings.ToLower(provider)]
-			if strings.TrimSpace(baseURL) == "" {
+			if strings.TrimSpace(baseURL) == "" && strings.EqualFold(cfg.Provider, provider) {
 				baseURL = cfg.BaseURL
 			}
 		}

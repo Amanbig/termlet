@@ -10,7 +10,6 @@ import {
   Loader2,
   Lock,
   Hash,
-  ExternalLink,
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -120,29 +119,29 @@ export const KnownHostsView: React.FC<KnownHostsViewProps> = ({ onClose }) => {
   return (
     <div className="flex-1 flex flex-col h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden select-none">
       {/* Top Header Bar & Search Bar */}
-      <div className="px-6 sm:px-8 lg:px-12 pt-6 pb-4 border-b border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-zinc-950 shrink-0">
-        <div className="w-full max-w-5xl mx-auto space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-emerald-500" />
-                <h1 className="text-lg font-bold tracking-tight">SSH Known Hosts &amp; Security</h1>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-mono text-[11px] font-semibold">
-                  {knownHosts.length} {knownHosts.length === 1 ? 'Key' : 'Keys'}
+      <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-950 shrink-0">
+        <div className="w-full max-w-5xl mx-auto space-y-3.5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <ShieldCheck className="w-5 h-5 text-emerald-500 shrink-0" />
+                <h1 className="text-base font-bold tracking-tight">Known Hosts</h1>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-mono text-[10.5px] font-semibold leading-none tabular-nums">
+                  {knownHosts.length} {knownHosts.length === 1 ? 'key' : 'keys'}
                 </span>
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Inspect and manage cryptographic remote host public keys to protect against man-in-the-middle attacks
+                Inspect and revoke trusted remote host keys stored in Termlet and <code className="font-mono text-[11px]">~/.ssh/known_hosts</code>.
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={loadKnownHosts}
                 disabled={loading}
-                className="h-8 text-xs px-3 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shadow-xs"
+                className="h-8 text-xs px-2.5 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
               >
                 <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
                 Refresh
@@ -152,29 +151,30 @@ export const KnownHostsView: React.FC<KnownHostsViewProps> = ({ onClose }) => {
                 size="sm"
                 onClick={handleClearTermlet}
                 disabled={termletCount === 0}
-                className="h-8 text-xs px-3 text-rose-600 dark:text-rose-400 border-rose-300 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer shadow-xs disabled:opacity-40"
+                className="h-8 text-xs px-2.5 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                title="Clear all host keys stored in Termlet cache"
               >
                 <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-                Clear Termlet Cache
+                Clear Cache
               </Button>
             </div>
           </div>
 
-          {/* Centered Search & Source Filter Bar */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
-            <div className="relative flex-1 min-w-[200px] max-w-md">
-              <Search className="w-4 h-4 absolute left-3 top-2.5 text-zinc-400 pointer-events-none" />
+          {/* Search & Source Filter Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="relative flex-1 min-w-[180px] max-w-md">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
               <Input
-                placeholder="Search by hostname, algorithm (ed25519, rsa), or fingerprint..."
+                placeholder="Search hostname, algorithm, or fingerprint..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 pr-9 h-9 text-xs bg-zinc-50 dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 rounded-lg focus:ring-1 focus:ring-blue-500 w-full shadow-xs"
+                className="pl-8.5 pr-8 h-8.5 text-xs bg-white dark:bg-zinc-900 border-zinc-300 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-lg focus:ring-1 focus:ring-blue-500 w-full"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-2.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer p-0.5"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer p-0.5"
                   title="Clear search"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -183,7 +183,7 @@ export const KnownHostsView: React.FC<KnownHostsViewProps> = ({ onClose }) => {
             </div>
 
             {/* Source tabs filter */}
-            <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-lg border border-zinc-200 dark:border-zinc-800 shrink-0 self-start sm:self-auto overflow-x-auto max-w-full">
+            <div className="flex items-center gap-0.5 bg-zinc-200/70 dark:bg-zinc-900 p-0.5 rounded-lg border border-zinc-200 dark:border-zinc-800 shrink-0 overflow-x-auto max-w-full">
               {[
                 { id: 'all' as const, label: 'All', title: 'All known host entries', count: knownHosts.length },
                 { id: 'termlet' as const, label: 'Termlet', title: 'Termlet application store (~/.config/termlet/known_hosts)', count: termletCount },
@@ -196,7 +196,7 @@ export const KnownHostsView: React.FC<KnownHostsViewProps> = ({ onClose }) => {
                     type="button"
                     title={tab.title}
                     onClick={() => setSourceFilter(tab.id)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xs font-semibold'
                         : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
@@ -204,10 +204,10 @@ export const KnownHostsView: React.FC<KnownHostsViewProps> = ({ onClose }) => {
                   >
                     <span>{tab.label}</span>
                     <span
-                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono leading-none ${
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono leading-none tabular-nums ${
                         active
                           ? 'bg-zinc-100 dark:bg-zinc-700/80 text-zinc-900 dark:text-zinc-100 font-bold'
-                          : 'bg-zinc-200/70 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
+                          : 'bg-zinc-300/60 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
                       }`}
                     >
                       {tab.count}
@@ -221,8 +221,8 @@ export const KnownHostsView: React.FC<KnownHostsViewProps> = ({ onClose }) => {
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto px-6 sm:px-8 lg:px-12 py-6 select-text">
-        <div className="w-full max-w-5xl mx-auto space-y-4 pb-12">
+      <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 select-text">
+        <div className="w-full max-w-5xl mx-auto space-y-4 pb-10">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20 text-zinc-400 text-xs gap-3">
               <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
@@ -265,7 +265,7 @@ export const KnownHostsView: React.FC<KnownHostsViewProps> = ({ onClose }) => {
                 return (
                   <div
                     key={entryId}
-                    className="p-4 rounded-lg bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800/80 shadow-xs hover:border-zinc-300 dark:hover:border-zinc-700 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                    className="p-3.5 rounded-lg bg-white dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                   >
                     <div className="space-y-2 min-w-0 flex-1">
                       {/* Host header & badges */}
@@ -336,8 +336,9 @@ export const KnownHostsView: React.FC<KnownHostsViewProps> = ({ onClose }) => {
                           {entry.fingerprint}
                         </span>
                         <button
+                          type="button"
                           onClick={() => copyFingerprint(entry.fingerprint, entryId)}
-                          className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 p-0.5 rounded cursor-pointer transition-colors"
+                          className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 p-0.5 rounded cursor-pointer transition-colors shrink-0"
                           title="Copy fingerprint to clipboard"
                         >
                           {isCopied ? (
@@ -355,11 +356,11 @@ export const KnownHostsView: React.FC<KnownHostsViewProps> = ({ onClose }) => {
                         variant="outline"
                         size="sm"
                         onClick={() => handleRemoveEntry(entry)}
-                        className="h-8 px-2.5 text-xs text-rose-600 dark:text-rose-400 border-zinc-200 dark:border-zinc-800 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:border-rose-300 dark:hover:border-rose-900/60 cursor-pointer shadow-2xs transition-all"
+                        className="h-8 px-2.5 text-xs text-rose-600 dark:text-rose-400 border-zinc-200 dark:border-zinc-800 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:border-rose-300 dark:hover:border-rose-900/60 cursor-pointer whitespace-nowrap transition-colors"
                         title="Revoke and remove key from known_hosts"
                       >
                         <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-                        Revoke Key
+                        Revoke
                       </Button>
                     </div>
                   </div>

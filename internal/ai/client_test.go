@@ -141,3 +141,92 @@ func TestRedactCommandOutputIfEnv(t *testing.T) {
 		t.Fatalf("expected non-env command output untouched, got %s", safe)
 	}
 }
+
+func TestFetchAvailableModelsAnthropic(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+		if r.Header.Get("x-api-key") != "sk-ant-test" {
+			t.Fatalf("missing x-api-key header")
+		}
+		if r.Header.Get("anthropic-version") != "2023-06-01" {
+			t.Fatalf("missing anthropic-version header")
+		}
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"data": []map[string]string{
+				{"id": "claude-sonnet-4-5"},
+				{"id": "claude-3-5-haiku"},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	// Also verify trailing /v1 is normalized
+	models, err := FetchAvailableModels(context.Background(), "anthropic", "sk-ant-test", srv.URL+"/v1")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(models) != 2 || models[0] != "claude-3-5-haiku" || models[1] != "claude-sonnet-4-5" {
+		t.Fatalf("unexpected models: %+v", models)
+	}
+}
+
+func TestFetchAvailableModelsGemini(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1beta/models" {
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+		if r.URL.Query().Get("key") != "gem-test-key" {
+			t.Fatalf("missing key query param")
+		}
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"models": []map[string]interface{}{
+				{"name": "models/gemini-2.5-pro", "supportedGenerationMethods": []string{"generateContent"}},
+				{"name": "models/text-embedding-004", "supportedGenerationMethods": []string{"embedContent"}},
+				{"name": "models/gemini-2.5-flash", "supportedGenerationMethods": []string{"generateContent", "countTokens"}},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	models, err := FetchAvailableModels(context.Background(), "gemini", "gem-test-key", srv.URL)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(models) != 2 || models[0] != "gemini-2.5-flash" || models[1] != "gemini-2.5-pro" {
+		t.Fatalf("unexpected models: %+v", models)
+	}
+}
+
+func TestFetchAvailableModelsOpenAICompatible(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/models" {
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+		if r.Header.Get("Authorization") != "Bearer or-key" {
+			t.Fatalf("missing auth header")
+		}
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"data": []map[string]string{
+				{"id": "openai/gpt-4.1"},
+				{"id": "anthropic/claude-sonnet-4"},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	models, err := FetchAvailableModels(context.Background(), "openrouter", "or-key", srv.URL)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(models) != 2 || models[0] != "anthropic/claude-sonnet-4" || models[1] != "openai/gpt-4.1" {
+		t.Fatalf("unexpected models: %+v", models)
+	}
+}
+
+func TestResolveBaseURLCustomMissing(t *testing.T) {
+	if _, err := resolveBaseURL("custom", ""); err == nil {
+		t.Fatalf("expected error when custom base URL is empty")
+	}
+}

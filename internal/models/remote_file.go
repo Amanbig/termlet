@@ -12,12 +12,14 @@ type RemoteFile struct {
 
 // FileContent holds file data and metadata for the editor.
 type FileContent struct {
-	Path        string `json:"path"`
-	Content     string `json:"content"`
-	Size        int64  `json:"size"`
-	ModTime     int64  `json:"mod_time"`
-	Permissions uint32 `json:"permissions"`
-	IsBinary    bool   `json:"is_binary"`
+	Path          string `json:"path"`
+	Content       string `json:"content"`
+	Size          int64  `json:"size"`
+	ModTime       int64  `json:"mod_time"`
+	Permissions   uint32 `json:"permissions"`
+	IsBinary      bool   `json:"is_binary"`
+	MimeType      string `json:"mime_type,omitempty"`
+	Base64Content string `json:"base64_content,omitempty"`
 }
 
 // HostKeyPrompt contains information when an SSH host key needs user approval.

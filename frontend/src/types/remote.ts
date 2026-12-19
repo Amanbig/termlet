@@ -19,6 +19,8 @@ export interface OpenFile {
   modTime: number;
   size: number;
   isBinary: boolean;
+  mimeType?: string;
+  base64Content?: string;
   language?: string;
 }
 

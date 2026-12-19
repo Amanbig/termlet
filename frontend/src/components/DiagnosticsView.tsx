@@ -144,6 +144,9 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
   const memUsed = stats?.mem_used_mb || 0;
   const memPct = memTotal > 0 ? Math.round((memUsed / memTotal) * 100) : 0;
 
+  const formatMem = (mb: number) =>
+    mb >= 1024 ? `${(mb / 1024).toFixed(1)}G` : `${mb}M`;
+
   // Calculate Swap usage percentage
   const swapTotal = stats?.swap_total_mb || 0;
   const swapUsed = stats?.swap_used_mb || 0;
@@ -173,29 +176,31 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
 
       {/* Tabs Switcher */}
       <div className="px-3 pt-2.5 pb-2 shrink-0">
-        <div className="flex rounded-lg bg-zinc-200/80 dark:bg-zinc-800/90 p-0.5 text-[11px] font-medium border border-zinc-200/50 dark:border-zinc-700/50">
+        <div className="flex rounded-lg bg-zinc-200/80 dark:bg-zinc-900 p-0.5 text-[11px] font-medium border border-zinc-200 dark:border-zinc-800">
           <button
             onClick={() => setActiveTab('system')}
-            className={`flex-1 py-1 px-2 rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+            title="System Overview"
+            className={`flex-1 min-w-0 py-1 px-1.5 rounded-md transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
               activeTab === 'system'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-2xs font-semibold'
+                ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xs font-semibold'
                 : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
-            <Cpu className="w-3.5 h-3.5 text-blue-500" />
+            <Cpu className="w-3 h-3 text-blue-500 shrink-0" />
             <span>Overview</span>
           </button>
 
           <button
             onClick={() => setActiveTab('network')}
-            className={`flex-1 py-1 px-2 rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+            title="Network Tools"
+            className={`flex-1 min-w-0 py-1 px-1.5 rounded-md transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
               activeTab === 'network'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-2xs font-semibold'
+                ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xs font-semibold'
                 : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
-            <Globe className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Network Tools</span>
+            <Globe className="w-3 h-3 text-emerald-500 shrink-0" />
+            <span>Network</span>
           </button>
 
           <button
@@ -203,14 +208,15 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
               setActiveTab('ports');
               handleRunTool('listening_ports', '');
             }}
-            className={`flex-1 py-1 px-2 rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+            title="Open Sockets"
+            className={`flex-1 min-w-0 py-1 px-1.5 rounded-md transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
               activeTab === 'ports'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-2xs font-semibold'
+                ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xs font-semibold'
                 : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
-            <Radio className="w-3.5 h-3.5 text-violet-500" />
-            <span>Open Sockets</span>
+            <Radio className="w-3 h-3 text-violet-500 shrink-0" />
+            <span>Sockets</span>
           </button>
         </div>
       </div>
@@ -221,33 +227,33 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
           <>
             {/* Host Info Banner */}
             <div className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 shadow-2xs">
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                  <Server className="w-3.5 h-3.5 text-blue-500" />
-                  {stats?.hostname || activeSession?.host || 'Remote Server'}
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5 min-w-0">
+                  <Server className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                  <span className="truncate">{stats?.hostname || activeSession?.host || 'Remote Server'}</span>
                 </span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 shrink-0">
                   {stats?.os || 'Linux'}
                 </span>
               </div>
 
               <div className="space-y-1.5 text-[11px] text-zinc-600 dark:text-zinc-400 font-mono">
                 {stats?.uptime && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-zinc-500">Uptime:</span>
-                    <span className="text-zinc-900 dark:text-zinc-200">{stats.uptime}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-zinc-500 shrink-0">Uptime</span>
+                    <span className="text-zinc-900 dark:text-zinc-200 truncate tabular-nums">{stats.uptime}</span>
                   </div>
                 )}
                 {stats?.load_avg && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-zinc-500">Load Average:</span>
-                    <span className="text-zinc-900 dark:text-zinc-200 font-semibold">{stats.load_avg}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-zinc-500 shrink-0">Load</span>
+                    <span className="text-zinc-900 dark:text-zinc-200 font-semibold truncate tabular-nums">{stats.load_avg}</span>
                   </div>
                 )}
                 {stats?.kernel && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-zinc-500">Kernel:</span>
-                    <span className="truncate max-w-[180px]" title={stats.kernel}>{stats.kernel}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-zinc-500 shrink-0">Kernel</span>
+                    <span className="min-w-0 truncate text-right" title={stats.kernel}>{stats.kernel}</span>
                   </div>
                 )}
               </div>
@@ -257,13 +263,16 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
             <div className="grid grid-cols-1 gap-2.5">
               {/* RAM */}
               <div className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 shadow-2xs">
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="font-semibold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="font-semibold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5 shrink-0">
                     <Cpu className="w-3.5 h-3.5 text-blue-500" />
-                    Memory (RAM)
+                    Memory
                   </span>
-                  <span className="font-mono text-zinc-500 text-[10px]">
-                    {memUsed} MB / {memTotal} MB ({memPct}%)
+                  <span
+                    className="font-mono text-zinc-500 text-[10px] tabular-nums whitespace-nowrap truncate"
+                    title={`${memUsed} MB / ${memTotal} MB (${memPct}%)`}
+                  >
+                    {formatMem(memUsed)} / {formatMem(memTotal)} ({memPct}%)
                   </span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
@@ -279,12 +288,12 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
               {/* Disk Usage */}
               {stats?.disk_total && (
                 <div className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 shadow-2xs">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="font-semibold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className="font-semibold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5 shrink-0">
                       <HardDrive className="w-3.5 h-3.5 text-emerald-500" />
-                      Disk Usage (/)
+                      Disk (/)
                     </span>
-                    <span className="font-mono text-zinc-500 text-[10px]">
+                    <span className="font-mono text-zinc-500 text-[10px] tabular-nums whitespace-nowrap truncate">
                       {stats.disk_used} / {stats.disk_total} ({stats.disk_usage_percent})
                     </span>
                   </div>
@@ -307,31 +316,34 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
             {/* Top Processes Table */}
             {stats?.top_processes && stats.top_processes.length > 0 && (
               <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 shadow-2xs overflow-hidden">
-                <div className="px-3 py-2 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-                  <span className="font-semibold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-zinc-400" />
-                    Top Processes
+                <div className="px-3 py-2 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
+                  <span className="font-semibold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5 min-w-0 truncate">
+                    <Layers className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                    <span className="truncate">Top Processes</span>
                   </span>
-                  <span className="text-[10px] text-zinc-500">by %CPU</span>
+                  <div className="flex items-center gap-1.5 shrink-0 text-[9px] font-mono uppercase tracking-wider text-zinc-500">
+                    <span className="min-w-[42px] text-center text-blue-500/80">CPU</span>
+                    <span className="min-w-[42px] text-center">MEM</span>
+                  </div>
                 </div>
                 <div className="divide-y divide-zinc-200/60 dark:divide-zinc-800/60">
                   {stats.top_processes.map((proc, idx) => (
-                    <div key={idx} className="p-2.5 flex items-center justify-between gap-2 font-mono text-[10px]">
-                      <div className="min-w-0 flex-1">
+                    <div key={idx} className="px-2.5 py-2 flex items-center justify-between gap-2 font-mono text-[10px]">
+                      <div className="min-w-0 flex-1" title={proc.command}>
                         <div className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                           {proc.command}
                         </div>
-                        <div className="text-zinc-500 flex items-center gap-2 mt-0.5">
-                          <span>PID: {proc.pid}</span>
+                        <div className="text-zinc-500 flex items-center gap-1.5 mt-0.5 truncate">
+                          <span>{proc.pid}</span>
                           <span>•</span>
-                          <span>{proc.user}</span>
+                          <span className="truncate">{proc.user}</span>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
+                      <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                        <span className="min-w-[42px] text-center px-1 py-0.5 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
                           {proc.cpu}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
+                        <span className="min-w-[42px] text-center px-1 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
                           {proc.mem}
                         </span>
                       </div>
@@ -389,7 +401,7 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleRunTool();
                 }}
-                className="flex-1 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 font-mono text-xs focus:outline-hidden focus:ring-1 focus:ring-blue-500"
+                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 font-mono text-xs focus:outline-hidden focus:ring-1 focus:ring-blue-500"
               />
               <button
                 onClick={() => handleRunTool()}

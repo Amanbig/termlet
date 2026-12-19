@@ -172,7 +172,7 @@ func isTargetWritable(targetPath string) bool {
 func CheckForUpdate(ctx context.Context) (*UpdateInfo, error) {
 	currentVer := version.Version
 	if currentVer == "" {
-		currentVer = "0.11.1"
+		currentVer = "0.12.0"
 	}
 	installType := DetectInstallationType()
 

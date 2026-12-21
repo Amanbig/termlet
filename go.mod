@@ -7,7 +7,7 @@ require (
 	github.com/minio/selfupdate v0.6.0
 	github.com/pkg/sftp v1.13.13
 	github.com/wailsapp/wails/v2 v2.17.3
-	github.com/zalando/go-keyring v0.2.8
+	github.com/zalando/go-keyring v0.2.9
 	golang.org/x/crypto v0.61.0
 )
 

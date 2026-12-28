@@ -10,7 +10,8 @@ For the active release currently being compiled or deployed, refer to the root [
 
 | Version | Release Date / Milestone | Highlights | Release Notes |
 | :--- | :--- | :--- | :---: |
-| **v0.12.0** | *Current* | Image/SVG/PDF previewer, live model fetching for 12 AI providers, AI Panel vs. Sidebar mode, compact composer, Zinc theme alignment, and Diagnostics/Snippets/Keys UI polish | [v0.12.0.md](v0.12.0.md) |
+| **v0.12.1** | *Current* | Maintenance release updating Go (`wails/v2`, `go-keyring`, `x/crypto`, `x/net`) and frontend (`marked`, `lucide-react`, `@uiw/codemirror-theme-dracula`, `typescript`) dependencies | [v0.12.1.md](v0.12.1.md) |
+| **v0.12.0** | Minor Release | Image/SVG/PDF previewer, live model fetching for 12 AI providers, AI Panel vs. Sidebar mode, compact composer, Zinc theme alignment, and Diagnostics/Snippets/Keys UI polish | [v0.12.0.md](v0.12.0.md) |
 | **v0.11.1** | Patch Release | Light & Dark theme support for AI Sidepanel, README MCP Server docs, and refreshed workspace screenshot | [v0.11.1.md](v0.11.1.md) |
 | **v0.11.0** | Minor Release | Built-in MCP Server (HTTP & `termlet mcp` stdio) for Claude Code/Codex, Kiro-style streaming AI Agent Sidepanel with Supervised/Autopilot approval, `.env` redaction, and Go/NPM Dependabot updates | [v0.11.0.md](v0.11.0.md) |
 | **v0.10.5** | Minor Release | Live Remote Log Tailer (`tail -F` with regex & severity filtering), Snapcraft exact-tag version fix, and Go/NPM Dependabot updates (`pkg/sftp`, `vite`, `shadcn`, CodeMirror, `lucide-react`, `marked`) | [v0.10.5.md](v0.10.5.md) |
